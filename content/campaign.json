@@ -1,12 +1,12 @@
 {
-  "id": "example-black-november-now",
-  "badge": "Black November",
-  "title": "20% off all CAD projects",
-  "text": "Book any 3D modelling, drawing or simulation project in November and save 20%. Mention BLACKNOV in your brief.",
-  "image": "",
-  "button": "Start a project",
-  "link": "#brief",
-  "start": "",
-  "end": "",
+  "id": "december-2026-11-30",
+  "badge": "",
+  "title": "All services",
+  "text": "",
+  "image": "images/campaigns/1R1AUNS6-mx32ret7.jpg",
+  "button": "See Pricing",
+  "link": "https://edisonengineer.github.io/MY-PAST-PROJECTS/index.html#pricing",
+  "start": "2026-11-30",
+  "end": "2026-12-30",
   "source": "Google Sheet (Campaigns tab): edit it there, not here"
 }
