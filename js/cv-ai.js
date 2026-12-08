@@ -26,11 +26,17 @@
     const track = (p) => { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: p, event: true }); };
 
     let balance = null, busy = false, paying = null;
+    // A random id for this browser, so one person gets one free AI tailor even with several emails
+    const DEVICE = (() => {
+        const make = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+        try { let d = localStorage.getItem('nexus-device'); if (!/^[a-z0-9-]{16,64}$/i.test(d || '')) { d = make(); localStorage.setItem('nexus-device', d); } return d; } catch (e) { return make(); }
+    })();
     const PACKS = (AI.packs || [{ id: 'cv1', price: 100, credits: 1 }, { id: 'cv10', price: 500, credits: 10 }]);
 
     const ERR = {
         login: 'Your login has ended. Log in again (top of the page) and try again.',
         credits: 'You have no AI tailors left. Buy a pack below: it takes a minute with M-Pesa.',
+        'free-used': 'The free AI tailor has already been used on this device or connection (one per person). Buy a pack below: KES 100 for one, by M-Pesa.',
         busy: 'That\'s a lot of AI tailors in one hour. Please try again a bit later.',
         'ai-busy': 'The AI is very busy right now. Your credit was given back: try again in a minute.',
         refused: 'The AI could not tailor this one. Your credit was given back. Check the job description is a real job advert.',
@@ -56,8 +62,8 @@
         const u = user();
         if (!u || !SHEET) { balance = null; paintCredits(); return; }
         try {
-            const r = await (await fetch(SHEET + (SHEET.includes('?') ? '&' : '?') + new URLSearchParams({ action: 'cv-ai-balance', t: u.t }))).json();
-            balance = r && r.ok ? { left: Number(r.left) || 0, free: !!r.free } : null;
+            const r = await (await fetch(SHEET + (SHEET.includes('?') ? '&' : '?') + new URLSearchParams({ action: 'cv-ai-balance', t: u.t, d: DEVICE }))).json();
+            balance = r && r.ok ? { left: Number(r.left) || 0, free: !!r.free, freeUsed: !!r.freeUsed } : null;
         } catch (e) { balance = null; }
         paintCredits();
     }
@@ -65,7 +71,7 @@
         if (!AI.api) { el.credits.textContent = ''; return; }
         if (!user()) { el.credits.textContent = '(log in to use it)'; return; }
         if (!balance) { el.credits.textContent = ''; return; }
-        el.credits.textContent = balance.free ? '(1 free try)' : '(' + balance.left + ' left)';
+        el.credits.textContent = balance.free ? '(1 free try)' : balance.freeUsed ? '(free try used on this device)' : '(' + balance.left + ' left)';
         el.run.querySelector('span').textContent = balance.left > 0 ? 'Tailor with AI (1 credit)' : 'Tailor with AI';
     }
 
@@ -124,7 +130,7 @@
         if (!u) { say('Log in first (top of the page). Your first AI tailor is free.', 'error'); return; }
         if (!ctx || ui.isEmpty()) { say(ERR['cv-empty'], 'error'); return; }
         if (String(ctx.jd || '').trim().length < 80) { say(ERR['jd-short'], 'error'); $('cvt-jd').focus(); return; }
-        if (balance && balance.left < 1) { say(ERR.credits, 'error'); openBuy(); return; }
+        if (balance && balance.left < 1) { say(balance.freeUsed ? ERR['free-used'] : ERR.credits, 'error'); openBuy(); return; }
         busy = true; el.run.disabled = true; say('');
         let i = 0;
         el.out.innerHTML = '<div class="cvt-ai-wait" role="status"><span class="cvt-ai-spin" aria-hidden="true"></span> <span id="cvt-ai-step">' + esc(STEPS[0]) + '</span><small>This takes about a minute. Keep this page open.</small></div>';
@@ -135,7 +141,7 @@
             const ctrl = 'AbortController' in window ? new AbortController() : null;
             const stop = ctrl ? setTimeout(() => ctrl.abort(), 5 * 60000) : 0;
             const res = await fetch(AI.api, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctrl ? ctrl.signal : undefined,
-                body: JSON.stringify({ t: u.t, jd: ctx.jd, target: ctx.target, instructions: ctx.instructions, data: ctx.data }) });
+                body: JSON.stringify({ t: u.t, d: DEVICE, jd: ctx.jd, target: ctx.target, instructions: ctx.instructions, data: ctx.data }) });
             clearTimeout(stop);
             r = await res.json().catch(() => ({ ok: false, error: 'network' }));
         } catch (e) { r = { ok: false, error: 'network' }; }
@@ -145,7 +151,7 @@
         if (!r || !r.ok) {
             const e = (r && r.error) || 'network';
             say(ERR[e] || ERR.ai, 'error');
-            if (e === 'credits') { balance = { left: 0, free: false }; paintCredits(); openBuy(); }
+            if (e === 'credits' || e === 'free-used') { balance = { left: 0, free: false, freeUsed: e === 'free-used' }; paintCredits(); openBuy(); }
             render();
             track('cv-ai-error-' + e);
             return;

@@ -10,7 +10,7 @@
    deleted when the new worker takes over. Don't edit between the markers.
    ========================================================================= */
 /* PRECACHE:START */
-const VERSION = '4e969a0e8f';
+const VERSION = 'ba8241dea1';
 const PRECACHE = [
     "./",
     "index.html",
@@ -67,7 +67,7 @@ const PRECACHE = [
     "js/cv-tailor-core.js?v=4",
     "js/cv-import.js?v=1",
     "js/cv-tailor.js?v=5",
-    "js/cv-ai.js?v=1",
+    "js/cv-ai.js?v=2",
     "js/cv-mycv.js?v=2",
     "fonts/plus-jakarta-sans-latin.woff2",
     "fonts/fraunces-latin.woff2",

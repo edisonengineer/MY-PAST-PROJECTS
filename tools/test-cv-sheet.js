@@ -163,8 +163,9 @@ test('the CV text is never stored where a spreadsheet formula could run', () => 
 
 console.log('\nAI CV tailor credits (asked by the Cloudflare Worker)');
 const secret = ctx.cvAiSecret_();
-const spend = (t, job, sec) => post({ action: 'cv-ai-spend', secret: sec === undefined ? secret : sec, t, job });
-const balance = (t) => get({ action: 'cv-ai-balance', t });
+const DEV = 'dev-carol-0000-0000-0001', NET = 'aaaa0000bbbb1111';
+const spend = (t, job, sec, dev, net) => post({ action: 'cv-ai-spend', secret: sec === undefined ? secret : sec, t, job, dev: dev === undefined ? DEV : dev, net: net === undefined ? NET : net });
+const balance = (t, d) => get({ action: 'cv-ai-balance', t, d: d === undefined ? DEV : d });
 const carol = login('carol@example.com');
 test('a new account has 1 free AI tailor', () => {
     const b = balance(carol);
@@ -183,6 +184,33 @@ test('the free tailor is used once, then credits run out', () => {
     assert.ok(!b.free && b.left === 0);
     const again = spend(carol, 'job-aaaa-0003');
     assert.strictEqual(again.error, 'credits');
+});
+test('one free tailor per device: a second email on the same browser gets none', () => {
+    const dan = login('dan@example.com');
+    const b = balance(dan);
+    assert.ok(b.ok && !b.free && b.freeUsed && b.left === 0, JSON.stringify(b));
+    const r = spend(dan, 'job-dan0-0001');
+    assert.ok(!r.ok && r.error === 'free-used' && r.why === 'device', JSON.stringify(r));
+    assert.ok(!G.sheets.get('CV AI credits').rows.some((x) => x[1] === 'dan@example.com'), 'a refused free try left a row');
+    const other = spend(dan, 'job-dan0-0002', undefined, 'dev-dan0-0000-0000-0002', 'cccc0000dddd2222');
+    assert.ok(other.ok, 'another device and connection should get the free tailor');
+});
+test('no device id: no free tailor', () => {
+    const r = spend(login('erin@example.com'), 'job-erin-0001', undefined, '', 'eeee0000ffff3333');
+    assert.strictEqual(r.error, 'free-used');
+});
+test('at most 3 free tailors a day from one connection, even on new devices', () => {
+    const net = '1234567890abcdef';
+    for (let i = 1; i <= 3; i++) assert.ok(spend(login('net' + i + '@example.com'), 'job-net0-000' + i, undefined, 'dev-net0-0000-0000-000' + i, net).ok, 'free try ' + i);
+    const r = spend(login('net4@example.com'), 'job-net0-0004', undefined, 'dev-net0-0000-0000-0004', net);
+    assert.ok(r.error === 'free-used' && r.why === 'network', JSON.stringify(r));
+});
+test('paid credits work on any device or connection', () => {
+    const row = G.sheets.get('CV AI credits').rows;
+    row.push([new Date(), 'net4@example.com', 2, 'Gift', '']);
+    assert.ok(spend(login('net4@example.com'), 'job-net0-0005', undefined, 'dev-net0-0000-0000-0004', '1234567890abcdef').ok);
+    row.push([new Date(), 'dan@example.com', 1, 'Gift', '']);
+    assert.ok(spend(login('dan@example.com'), 'job-dan0-0003').ok, 'the shared device blocked a paid credit');
 });
 test('a failed AI run gives the credit back, only once, and only for a real job', () => {
     assert.ok(post({ action: 'cv-ai-refund', secret, t: carol, job: 'job-aaaa-0002', why: 'refused' }).ok);

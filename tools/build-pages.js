@@ -1597,7 +1597,7 @@ function cvTailorPage() {
                         <p class="cvt-ai-msg" id="cvt-ai-msg" role="status" aria-live="polite" hidden></p>
                         <div class="cvt-ai-buy" id="cvt-ai-buy" hidden></div>
                         <div class="cvt-ai-out" id="cvt-ai-out" aria-live="polite"></div>
-                        <p class="cvt-hint">Your first AI tailor is free. Then KES 100 each, or KES 500 for 10, by M-Pesa. If the AI fails, the credit is given back. Your CV and the job are sent to Anthropic's Claude to write the text (see the <a href="privacy.html">privacy notice</a>).</p>
+                        <p class="cvt-hint">Your first AI tailor is free (one per person and device). Then KES 100 each, or KES 500 for 10, by M-Pesa. If the AI fails, the credit is given back. Your CV and the job are sent to Anthropic's Claude to write the text (see the <a href="privacy.html">privacy notice</a>).</p>
                     </section>
                     ${step(4, 'Hand off to an AI assistant <small>(optional)</small>', `
                     <p class="cvt-warn">${icon('check')} <span>AI assistants can still make things up. The prompt below forbids it and asks for a source id after every bullet: check each line against this page before you send your CV. Then paste the result in step 5.</span></p>
@@ -1670,7 +1670,7 @@ function cvTailorPage() {
             </div>
         </section>
     </main>
-` + footer('    <script defer src="../js/config.js?v=15"></script>\n    <script defer src="../js/cv-tailor-core.js?v=4"></script>\n    <script defer src="../js/cv-import.js?v=1"></script>\n    <script defer src="../js/cv-tailor.js?v=5"></script>\n    <script defer src="../js/cv-ai.js?v=1"></script>\n    <script defer src="../js/cv-mycv.js?v=2"></script>\n');
+` + footer('    <script defer src="../js/config.js?v=15"></script>\n    <script defer src="../js/cv-tailor-core.js?v=4"></script>\n    <script defer src="../js/cv-import.js?v=1"></script>\n    <script defer src="../js/cv-tailor.js?v=5"></script>\n    <script defer src="../js/cv-ai.js?v=2"></script>\n    <script defer src="../js/cv-mycv.js?v=2"></script>\n');
 }
 
 /* ---------- CV tailor: Terms and conditions, Privacy notice ----------
@@ -1736,7 +1736,7 @@ function cvTermsPage() {
 
 <h2>5. AI assistants</h2>
 <p><strong>Tailor with AI</strong> uses Anthropic's Claude to rewrite your CV lines, cover letter and email for one job, and only when you press the button. The AI is told to use only the facts in your CV, and every sentence it writes is checked against your CV, but it can still get things wrong: read everything before you send it, and remove anything that isn't true. The match score, keyword lists and interview tips are guidance, not a promise of an interview or a job.</p>
-<p><strong>Credits:</strong> your first AI tailor is free. After that, each AI tailor uses one credit, bought by M-Pesa at the prices shown on the page. If the AI fails to finish, the credit is given back automatically. Credits are for your own job applications, don't expire, and can't be exchanged for cash; if you were charged for something that didn't work, contact us and we will put it right.</p>
+<p><strong>Credits:</strong> your first AI tailor is free, once per person: a device or internet connection that already had a free tailor won't get another, even with a different email address. After that, each AI tailor uses one credit, bought by M-Pesa at the prices shown on the page. If the AI fails to finish, the credit is given back automatically. Credits are for your own job applications, don't expire, and can't be exchanged for cash; if you were charged for something that didn't work, contact us and we will put it right.</p>
 <p>If you copy the tailor's prompt into another AI assistant (for example ChatGPT or Gemini), that service's own terms and privacy policy apply.</p>
 
 <h2>6. Fair use</h2>
@@ -1798,7 +1798,7 @@ function cvPrivacyPage() {
 <p>You log in with a one-time code sent to your email, sessions end after 30 days, data travels over encrypted connections (HTTPS), and only your login can read your CV from the website. No system is completely secure, so please leave out information employers don't need (such as your ID number, date of birth or bank details), and log out on shared computers.</p>
 
 <h2>Tailor with AI</h2>
-<p>The CV tailor only sends your data to an AI service when you press <strong>"Tailor with AI"</strong>. Then the job description, your instructions and the CV lines you ticked (your name, title, location and links, but never your email address or phone number) are sent over an encrypted connection to our server on Cloudflare, which passes them to Anthropic's Claude AI to write the tailored text. Anthropic processes them as our service provider, on servers that may be outside Kenya; under its commercial terms it does not use them to train its AI models, and it keeps them only for a limited time, mainly for safety and abuse checks (see Anthropic's privacy policy at <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener">anthropic.com/legal/privacy</a>). We don't store the job description or the AI's answer: the answer comes straight back to your browser and is kept there, like your other drafts. To count your AI credits, the sheet keeps the date, your email and each credit used or bought (with the M-Pesa receipt number when you buy a pack).</p>
+<p>The CV tailor only sends your data to an AI service when you press <strong>"Tailor with AI"</strong>. Then the job description, your instructions and the CV lines you ticked (your name, title, location and links, but never your email address or phone number) are sent over an encrypted connection to our server on Cloudflare, which passes them to Anthropic's Claude AI to write the tailored text. Anthropic processes them as our service provider, on servers that may be outside Kenya; under its commercial terms it does not use them to train its AI models, and it keeps them only for a limited time, mainly for safety and abuse checks (see Anthropic's privacy policy at <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener">anthropic.com/legal/privacy</a>). We don't store the job description or the AI's answer: the answer comes straight back to your browser and is kept there, like your other drafts. To count your AI credits, the sheet keeps the date, your email and each credit used or bought (with the M-Pesa receipt number when you buy a pack). So that each person gets one free AI tailor, not one per email address, it also keeps, with each AI tailor, a random code your browser makes for this site (stored in your browser; it contains nothing about you) and a scrambled code made from your internet connection's address. The address itself is never stored, and the scrambled code can't be turned back into it.</p>
 <p>If you copy the tailor's prompt into another AI assistant yourself, that service's privacy policy applies to what you paste there.</p>
 
 <h2>Children</h2>

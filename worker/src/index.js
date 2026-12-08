@@ -1,8 +1,9 @@
 /* =========================================================================
    AI CV tailor backend (Cloudflare Worker). Setup: worker/README.md
 
-   POST /tailor   { t (account login token), jd, target, instructions, data }
-     1. the Google Sheet checks the login and takes 1 credit (cv-ai-spend)
+   POST /tailor   { t (account login token), d (device id), jd, target, instructions, data }
+     1. the Google Sheet checks the login and takes 1 credit (cv-ai-spend);
+        the free tailor is refused if this device or connection already had one
      2. Claude tailors the CV, letter, email and interview questions (JSON)
      3. if Claude fails, the credit goes back (cv-ai-refund)
    -> { ok: true, ai, left }  or  { ok: false, error, left? }
@@ -59,6 +60,15 @@ export async function askClaude(env, input) {
     return clean(ai, input.data);
 }
 
+// A scrambled code for the visitor's internet connection, so the sheet can limit free tailors
+// per connection without ever storing an IP address. Same IP + same secret = same code.
+export async function netCode(env, ip) {
+    if (!ip) return '';
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('net|' + env.SHEET_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ip)));
+    return Array.from(sig.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 class Failure extends Error { constructor(code) { super(code); this.code = code; } }
 
 function failureCode(err) {
@@ -80,10 +90,12 @@ export async function tailor(request, env, origin) {
     if (r.error) return json({ ok: false, error: r.error }, 400, origin);
 
     const job = crypto.randomUUID();
-    const spend = await sheet(env, 'cv-ai-spend', { t, job });
+    const dev = /^[a-z0-9-]{16,64}$/i.test(String(body.d || '')) ? String(body.d) : '';
+    const net = await netCode(env, request.headers.get('cf-connecting-ip') || '');
+    const spend = await sheet(env, 'cv-ai-spend', { t, job, dev, net });
     if (!spend || !spend.ok) {
         const e = (spend && spend.error) || 'sheet';
-        return json({ ok: false, error: e, left: spend && spend.left }, e === 'login' ? 401 : e === 'credits' ? 402 : e === 'busy' ? 429 : 502, origin);
+        return json({ ok: false, error: e, left: spend && spend.left }, e === 'login' ? 401 : e === 'credits' || e === 'free-used' ? 402 : e === 'busy' ? 429 : 502, origin);
     }
     try {
         const ai = await askClaude(env, r.input);

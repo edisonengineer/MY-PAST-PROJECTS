@@ -97,6 +97,18 @@ await test('CORS preflight from the site', async () => {
     assert.equal(r.status, 204);
     assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN);
 });
+await test('the device id and a scrambled network code go to the sheet, never the IP', async () => {
+    sheetReply['cv-ai-spend'] = { ok: false, error: 'free-used', left: 0 };
+    const body = JSON.stringify(Object.assign({}, good, { d: 'dev-test-0000-0000-0001' }));
+    const r = await worker.fetch(new Request('https://w.example/tailor', { method: 'POST', headers: { origin: ORIGIN, 'cf-connecting-ip': '197.248.10.20' }, body }), env);
+    assert.equal(r.status, 402);
+    assert.equal((await r.json()).error, 'free-used');
+    const c = calls.find((x) => x.action === 'cv-ai-spend');
+    assert.equal(c.dev, 'dev-test-0000-0000-0001');
+    assert.match(c.net, /^[a-f0-9]{32}$/);
+    assert.ok(!JSON.stringify(c).includes('197.248'));
+    assert.ok(!calls.some((x) => x.action === 'claude'));
+});
 await test('no credits: Claude is not called', async () => {
     sheetReply['cv-ai-spend'] = { ok: false, error: 'credits', left: 0 };
     const r = await post(good);

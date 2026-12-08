@@ -3635,22 +3635,34 @@ function cvPost_(p) {
    The Cloudflare Worker (worker/README.md) holds the Claude key. Before it calls Claude it asks
    this script to take a credit ("cv-ai-spend"); if Claude fails it gives it back ("cv-ai-refund").
    Both need the shared secret: Website menu > "AI CV tailor: show the Worker secret".
-   To give someone credits by hand, add a row: date, their email, +5, "Gift", "". */
+   To give someone credits by hand, add a row: date, their email, +5, "Gift", "".
+   One free tailor per person, not per email address: the free tailor is refused when the same
+   browser (Device: a random id the page keeps) already had one, or when CVAI_FREE_PER_NET free
+   tailors came from the same internet connection (Network: a scrambled code the Worker makes
+   from the IP address, never the address itself) in the last 24 hours. Paid credits are never
+   blocked by this. */
 const CVAI = 'CV AI credits';
-const CVAIHEAD = ['Date', 'Email', 'Change', 'Reason', 'Job / receipt'];
+const CVAIHEAD = ['Date', 'Email', 'Change', 'Reason', 'Job / receipt', 'Device', 'Network'];
 const CVAI_FREE = 1;
+// Free tailors per internet connection per 24 hours. Many phones on one mobile network can share
+// an address, so keep this above 1; set it to 0 to turn the network check off.
+const CVAI_FREE_PER_NET = 3;
 // Credit packs: price in KES and credits. Keep in step with cvAi.packs in js/config.js (that is only what the page shows).
 const CVAI_PACKS = { cv1: { price: 100, credits: 1, label: '1 AI tailor' }, cv10: { price: 500, credits: 10, label: '10 AI tailors' } };
 function cvAi_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(CVAI);
-  if (sh) return sh;
+  if (sh) {
+    // Tabs made before the Device and Network columns: add their headings once
+    if (sh.getRange(1, CVAIHEAD.length).getValue() !== CVAIHEAD[CVAIHEAD.length - 1]) sh.getRange(1, 1, 1, CVAIHEAD.length).setValues([CVAIHEAD]).setFontWeight('bold');
+    return sh;
+  }
   sh = ss.insertSheet(CVAI);
   sh.appendRow(CVAIHEAD);
   sh.setFrozenRows(1);
   sh.getRange(1, 1, 1, CVAIHEAD.length).setFontWeight('bold');
   sh.getRange('A2:A20000').setNumberFormat('d mmm yyyy, HH:mm');
-  [140, 220, 80, 200, 260].forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  [140, 220, 80, 200, 260, 280, 180].forEach((w, i) => sh.setColumnWidth(i + 1, w));
   return sh;
 }
 function cvAiSecret_() {
@@ -3679,12 +3691,28 @@ function cvAiLedger_(email) {
   const left = rows.reduce((a, r) => a + (Number(r[2]) || 0), 0);
   return { left: left, rows: rows, free: !rows.length };
 }
+const cvAiDev_ = (d) => (/^[a-z0-9-]{16,64}$/i.test(String(d || '')) ? String(d).toLowerCase() : '');
+const cvAiNet_ = (n) => (/^[a-f0-9]{16,64}$/.test(String(n || '')) ? String(n) : '');
+// Why this person can't have the free tailor: 'device', 'network' or '' (they can)
+function cvAiFreeBlock_(dev, net) {
+  if (!dev) return 'device';
+  const rows = cvAi_().getDataRange().getValues().slice(1).filter((r) => String(r[3]) === 'Free trial');
+  if (rows.some((r) => String(r[5]).toLowerCase() === dev)) return 'device';
+  if (net && CVAI_FREE_PER_NET > 0) {
+    const since = Date.now() - 864e5;
+    const n = rows.filter((r) => String(r[6]) === net && new Date(r[0]).getTime() > since).length;
+    if (n >= CVAI_FREE_PER_NET) return 'network';
+  }
+  return '';
+}
 // From the page: how many AI tailors this account has left
 function cvAiBalance_(q) {
   const a = acctFromToken_(q.t);
   if (!a) return { ok: false, error: 'login' };
   const l = cvAiLedger_(a.email);
-  return { ok: true, left: l.free ? CVAI_FREE : l.left, free: l.free,
+  // The page can't know the network, so only the device is checked here; the Worker checks both
+  const free = l.free && CVAI_FREE > 0 && !cvAiFreeBlock_(cvAiDev_(q.d), '');
+  return { ok: true, left: free ? CVAI_FREE : l.free ? 0 : l.left, free: free, freeUsed: l.free && !free,
     packs: Object.keys(CVAI_PACKS).map((k) => ({ id: k, price: CVAI_PACKS[k].price, credits: CVAI_PACKS[k].credits, label: CVAI_PACKS[k].label })) };
 }
 // From the Worker only (needs the secret): take 1 credit before calling Claude, or give it back
@@ -3697,15 +3725,19 @@ function cvAiPost_(p) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const sh = cvAi_(), l = cvAiLedger_(a.email), now = new Date();
+    const sh = cvAi_(), l = cvAiLedger_(a.email), now = new Date(), dev = cvAiDev_(p.dev), net = cvAiNet_(p.net);
     if (p.action === 'cv-ai-spend') {
       // At most 30 AI tailors an hour per account, even with credits (stops a stuck page from looping)
       const cache = CacheService.getScriptCache(), n = Number(cache.get('cvai:' + a.email) || 0);
       if (n >= 30) return { ok: false, error: 'busy' };
       let left = l.left;
-      if (l.free && CVAI_FREE > 0) { sh.appendRow([now, a.email, CVAI_FREE, 'Free trial', '']); left = CVAI_FREE; }
+      if (l.free && CVAI_FREE > 0) {
+        const why = cvAiFreeBlock_(dev, net);
+        if (why) return { ok: false, error: 'free-used', why: why, left: 0 };
+        sh.appendRow([now, a.email, CVAI_FREE, 'Free trial', '', dev, net]); left = CVAI_FREE;
+      }
       if (left < 1) return { ok: false, error: 'credits', left: 0 };
-      sh.appendRow([now, a.email, -1, 'AI tailor', job]);
+      sh.appendRow([now, a.email, -1, 'AI tailor', job, dev, net]);
       cache.put('cvai:' + a.email, String(n + 1), 3600);
       return { ok: true, left: left - 1, email: a.email };
     }
