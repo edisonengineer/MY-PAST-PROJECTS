@@ -177,6 +177,7 @@ function doPost(e) {
   if (p.action === 'pro') return out_(proRequest_(p));
   if (p.action === 'account-result' || p.action === 'account-update') return out_(accountPost_(p));
   if (p.action === 'cv-save' || p.action === 'cv-terms' || p.action === 'cv-delete') return out_(cvPost_(p));
+  if (p.action === 'cv-ai-spend' || p.action === 'cv-ai-refund') return out_(cvAiPost_(p));
   const name = clean_(p.name, 80);
   const text = clean_(p.text, 1500);
   const rating = Math.round(Number(p.rating));
@@ -2495,6 +2496,8 @@ function setup() {
   referrals_();
   payments_();
   mpesaTab_();
+  cvAi_();
+  cvAiSecret_();
   pro_().getRange('E2:E3000').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(PRO_PLANS), true).build());   // adds new plans (Exams) to the list
   timelog_();
   downloads_();
@@ -2562,6 +2565,7 @@ function onOpen() {
     .addItem('Announce new classes now', 'announceClassesNow')
     .addItem('Test the M-Pesa connection', 'mpesaTest')
     .addItem('Send a test M-Pesa prompt to my phone', 'mpesaTestPrompt')
+    .addItem('AI CV tailor: show the Worker secret', 'cvAiShowSecret')
     .addSeparator()
     .addItem('Set up / repair (run after updating the script)', 'setup')
     .addToUi();
@@ -3058,6 +3062,12 @@ function mpesaPay_(q) {
     if (!who || !(amount >= 1 && amount <= 1000000)) return { ok: false, error: who ? 'invalid' : 'ref' };
     what = 'payment'; ref = String(q.ref).trim().toUpperCase(); name = who.name; email = who.email; accountRef = normRef_(ref).slice(0, 12);
     details = { payer: clean_(q.payer, 80) };
+  } else if (q.for === 'cv') {
+    const acct = acctFromToken_(q.t), pack = CVAI_PACKS[q.pack] ? q.pack : '';
+    if (!acct) return { ok: false, error: 'login' };
+    if (!pack) return { ok: false, error: 'invalid' };
+    what = 'cv'; ref = pack; name = String(acct.r[1] || ''); email = acct.email; amount = CVAI_PACKS[pack].price; accountRef = 'CVTailor';
+    details = {};
   } else return { ok: false, error: 'invalid' };
 
   let r;
@@ -3141,6 +3151,8 @@ function mpesaApply_(id, resultCode, resultDesc, receipt, paid) {
       proChanged_(pr, pRow);   // makes the key, emails it and the receipt
       const done = pr.getRange(pRow, 1, 1, PROHEAD.length).getValues()[0];
       Object.assign(details, { sheet: PRO, row: pRow, col: 7, key: String(done[8] || ''), expires: ymd_(done[9]) });
+    } else if (r[1] === 'cv') {
+      cvAiPaid_(String(r[4] || '').trim().toLowerCase(), String(r[2]), amount, code, String(r[3] || ''));   // credits added, receipt emailed
     } else {
       const py = payments_();
       py.appendRow([now, r[2], r[3], code, amount, details.payer || String(r[5]), 'Confirmed', '', 'Paid by M-Pesa prompt']);
@@ -3153,7 +3165,7 @@ function mpesaApply_(id, resultCode, resultDesc, receipt, paid) {
     const me = Session.getEffectiveUser().getEmail();
     if (me) MailApp.sendEmail({ to: me, name: 'Nexus CAD Studio website', subject: '✅ Paid by M-Pesa: ' + kes_(amount) + ' · ' + (r[3] || r[2]),
       htmlBody: '<div style="font-family:Arial,sans-serif;max-width:560px;color:#0e1a3a"><p><b>' + html_(String(r[3] || '')) + '</b> paid <b>' + kes_(amount) + '</b> by M-Pesa prompt for <b>' +
-        html_(r[1] === 'pro' ? proName_(r[2]) : String(r[2])) + '</b>. Receipt: <b>' + html_(receipt || '(coming)') + '</b>.</p>' +
+        html_(r[1] === 'pro' ? proName_(r[2]) : r[1] === 'cv' && CVAI_PACKS[r[2]] ? 'AI CV tailor: ' + CVAI_PACKS[r[2]].label : String(r[2])) + '</b>. Receipt: <b>' + html_(receipt || '(coming)') + '</b>.</p>' +
         '<p>Nothing to do: it is confirmed and the ' + (r[1] === 'pro' ? 'key and receipt were' : 'receipt was') + ' emailed automatically (' + Utilities.formatDate(now, tz, 'd MMM, HH:mm') + ').</p></div>' });
     return true;
   } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
@@ -3616,6 +3628,113 @@ function cvPost_(p) {
   }
 }
 
+/* ---------- AI CV tailor: credits (cv-tailor/ on the website, worker/ on Cloudflare) ----------
+   CV AI CREDITS tab: one row per change, so it doubles as the history. A person's balance is
+   the sum of the Change column for their email. Every account gets CVAI_FREE free tailors the
+   first time it uses the AI; after that each tailor costs 1 credit, bought with M-Pesa.
+   The Cloudflare Worker (worker/README.md) holds the Claude key. Before it calls Claude it asks
+   this script to take a credit ("cv-ai-spend"); if Claude fails it gives it back ("cv-ai-refund").
+   Both need the shared secret: Website menu > "AI CV tailor: show the Worker secret".
+   To give someone credits by hand, add a row: date, their email, +5, "Gift", "". */
+const CVAI = 'CV AI credits';
+const CVAIHEAD = ['Date', 'Email', 'Change', 'Reason', 'Job / receipt'];
+const CVAI_FREE = 1;
+// Credit packs: price in KES and credits. Keep in step with cvAi.packs in js/config.js (that is only what the page shows).
+const CVAI_PACKS = { cv1: { price: 100, credits: 1, label: '1 AI tailor' }, cv10: { price: 500, credits: 10, label: '10 AI tailors' } };
+function cvAi_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(CVAI);
+  if (sh) return sh;
+  sh = ss.insertSheet(CVAI);
+  sh.appendRow(CVAIHEAD);
+  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, CVAIHEAD.length).setFontWeight('bold');
+  sh.getRange('A2:A20000').setNumberFormat('d mmm yyyy, HH:mm');
+  [140, 220, 80, 200, 260].forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  return sh;
+}
+function cvAiSecret_() {
+  const props = PropertiesService.getScriptProperties();
+  let s = props.getProperty('CVAI_SECRET');
+  if (!s) { s = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''); props.setProperty('CVAI_SECRET', s); }
+  return s;
+}
+// Menu: the secret to paste into Cloudflare (npx wrangler secret put SHEET_SECRET)
+function cvAiShowSecret() {
+  SpreadsheetApp.getUi().alert('AI CV tailor: Worker secret',
+    'Paste this when you run  npx wrangler secret put SHEET_SECRET  (see worker/README.md).\n\n' + cvAiSecret_() +
+    '\n\nKeep it private: with it, anyone could use up credits. Free tailors per new account: ' + CVAI_FREE + '.', SpreadsheetApp.getUi().ButtonSet.OK);
+}
+// Constant-time compare, so the secret can't be guessed one character at a time
+function cvAiSecretOk_(given) {
+  const want = cvAiSecret_(), got = String(given || '');
+  if (got.length !== want.length) return false;
+  let d = 0;
+  for (let i = 0; i < want.length; i++) d |= want.charCodeAt(i) ^ got.charCodeAt(i);
+  return d === 0;
+}
+// { left, rows (this person's), free (true until the free tailor is given) }
+function cvAiLedger_(email) {
+  const rows = cvAi_().getDataRange().getValues().slice(1).filter((r) => String(r[1]).trim().toLowerCase() === email);
+  const left = rows.reduce((a, r) => a + (Number(r[2]) || 0), 0);
+  return { left: left, rows: rows, free: !rows.length };
+}
+// From the page: how many AI tailors this account has left
+function cvAiBalance_(q) {
+  const a = acctFromToken_(q.t);
+  if (!a) return { ok: false, error: 'login' };
+  const l = cvAiLedger_(a.email);
+  return { ok: true, left: l.free ? CVAI_FREE : l.left, free: l.free,
+    packs: Object.keys(CVAI_PACKS).map((k) => ({ id: k, price: CVAI_PACKS[k].price, credits: CVAI_PACKS[k].credits, label: CVAI_PACKS[k].label })) };
+}
+// From the Worker only (needs the secret): take 1 credit before calling Claude, or give it back
+function cvAiPost_(p) {
+  if (!cvAiSecretOk_(p.secret)) return { ok: false, error: 'secret' };
+  const a = acctFromToken_(p.t);
+  if (!a) return { ok: false, error: 'login' };
+  const job = clean_(p.job, 60);
+  if (!/^[a-z0-9-]{8,60}$/i.test(job)) return { ok: false, error: 'invalid' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = cvAi_(), l = cvAiLedger_(a.email), now = new Date();
+    if (p.action === 'cv-ai-spend') {
+      // At most 30 AI tailors an hour per account, even with credits (stops a stuck page from looping)
+      const cache = CacheService.getScriptCache(), n = Number(cache.get('cvai:' + a.email) || 0);
+      if (n >= 30) return { ok: false, error: 'busy' };
+      let left = l.left;
+      if (l.free && CVAI_FREE > 0) { sh.appendRow([now, a.email, CVAI_FREE, 'Free trial', '']); left = CVAI_FREE; }
+      if (left < 1) return { ok: false, error: 'credits', left: 0 };
+      sh.appendRow([now, a.email, -1, 'AI tailor', job]);
+      cache.put('cvai:' + a.email, String(n + 1), 3600);
+      return { ok: true, left: left - 1, email: a.email };
+    }
+    if (p.action === 'cv-ai-refund') {
+      const spent = l.rows.some((r) => String(r[4]) === job && Number(r[2]) === -1);
+      const back = l.rows.some((r) => String(r[4]) === job && Number(r[2]) === 1 && /^refund/i.test(String(r[3])));
+      if (!spent || back) return { ok: false, error: 'unknown' };
+      sh.appendRow([now, a.email, 1, 'Refund: ' + clean_(p.why || 'AI did not finish', 80), job]);
+      return { ok: true, left: l.left + 1 };
+    }
+    return { ok: false };
+  } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
+}
+// After an M-Pesa prompt for a credit pack is paid (called from mpesaApply_)
+function cvAiPaid_(email, pack, amount, code, name) {
+  const p = CVAI_PACKS[pack];
+  if (!p) return;
+  cvAi_().appendRow([new Date(), email, p.credits, 'Bought ' + p.label + ' (' + kes_(amount) + ')', code]);
+  if (!validEmail_(email)) return;
+  const left = cvAiLedger_(email).left;
+  MailApp.sendEmail({ to: email, name: SENDER, subject: 'Receipt: ' + p.label + ' for the AI CV tailor',
+    htmlBody: '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#0e1a3a">' +
+      '<p style="font-size:13px;letter-spacing:.08em;color:#c4422a;font-weight:bold;margin:0 0 6px">NEXUS CAD STUDIO · AI CV TAILOR</p>' +
+      '<p>Hi ' + html_(name || '') + ',</p><p>Thank you: <b>' + kes_(amount) + '</b> received by M-Pesa (' + html_(code) + ').</p>' +
+      '<p><b>' + p.credits + '</b> AI tailor credit' + (p.credits === 1 ? ' was' : 's were') + ' added to your account. You now have <b>' + left + '</b>.</p>' +
+      '<p><a href="' + SITE_URL + 'cv-tailor/">Open the CV tailor</a></p><p>Edison Ochieng<br><span style="color:#555;font-size:13px">Nexus CAD Studio</span></p></div>',
+    body: kes_(amount) + ' received (' + code + '). ' + p.credits + ' AI tailor credit(s) added; you now have ' + left + '. ' + SITE_URL + 'cv-tailor/' });
+}
+
 function doGet(e) {
   const q = (e && e.parameter) || {};
   if (q.action === 'track') return out_(track_(q.ref));
@@ -3634,6 +3753,7 @@ function doGet(e) {
   if (q.action === 'login') return out_(loginVerify_(q));
   if (q.action === 'account') return out_(accountGet_(q));
   if (q.action === 'cv-get') return out_(cvGet_(q));
+  if (q.action === 'cv-ai-balance') return out_(cvAiBalance_(q));
   if (q.action === 'pay-info') return out_(payInfo_(q.ref));
   return out_(reviews_());
 }

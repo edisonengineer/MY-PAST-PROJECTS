@@ -70,7 +70,7 @@ const fmtDate = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { 
 // Blocks injected scripts (no inline <script> or onclick="" allowed: see js/boot.js). Add a site here
 // before using it in a page, or the browser will refuse it. Hand-written pages (index.html, cv/, ...) carry
 // the same line, which this script keeps in step with CSP each time it runs.
-const CSP = "default-src 'self'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://api.web3forms.com https://feeds.behold.so https://*.goatcounter.com https://www.gstatic.com; frame-src https://www.youtube-nocookie.com https://calendar.google.com https://calendly.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+const CSP = "default-src 'self'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://api.web3forms.com https://feeds.behold.so https://*.goatcounter.com https://www.gstatic.com https://*.workers.dev; frame-src https://www.youtube-nocookie.com https://calendar.google.com https://calendly.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
 const CFG = (() => { const c = { window: {} }; vm.runInNewContext(read('js/config.js'), c); return c.window.SITE_CONFIG; })();
 
 function newsletter() {
@@ -1485,7 +1485,7 @@ function cvTailorPage() {
     const description = 'Free CV tailor for members: upload your CV (PDF or Word), paste a job advert, and get a matching one-page CV, cover letter and application email built only from your real experience.';
     return head({ title: 'Free CV tailor: CV, cover letter & email for every job | Nexus CAD Studio', description, url, image: SITE + 'og-image.jpg?v=2', type: 'website',
         jsonld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'CV tailor', url, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any', offers: { '@type': 'Offer', price: 0, priceCurrency: 'KES' } } })
-        .replace('</head>', '    <link rel="stylesheet" href="../css/cv-tailor.css?v=5">\n</head>') + '\n' + header('').replace('<body class="subpage">', '<body class="subpage cvt-body">') + `
+        .replace('</head>', '    <link rel="stylesheet" href="../css/cv-tailor.css?v=6">\n</head>') + '\n' + header('').replace('<body class="subpage">', '<body class="subpage cvt-body">') + `
     <main id="main">
         <section class="page-hero theme-violet cvt-hero">
             <div class="container page-hero-inner">
@@ -1586,6 +1586,19 @@ function cvTailorPage() {
                         <button type="button" class="btn btn-outline" data-act="reset-choices">Reset to the job's ranking</button>
                     </div>
                     <div id="cvt-pick" data-no-i18n></div>`)}
+                    <section class="cvt-card cvt-ai" id="cvt-ai" aria-labelledby="cvt-ai-h">
+                        <h2 class="cvt-h" id="cvt-ai-h"><span class="cvt-n" aria-hidden="true">AI</span> Tailor with AI <small id="cvt-ai-credits"></small></h2>
+                        <p class="cvt-help">One click: AI rewrites your profile and bullets in the job's own words, writes the cover letter and email, scores your match, lists the advert's ATS keywords and prepares you for the interview. It only uses facts from <strong>your</strong> CV, and every sentence is checked against it: anything new is marked for you to check.</p>
+                        <div class="cvt-actions">
+                            <button type="button" class="btn btn-navy" id="cvt-ai-run"><span>Tailor with AI</span></button>
+                            <button type="button" class="btn btn-outline" id="cvt-ai-buy-btn">Buy credits</button>
+                            <label class="cvt-inline" id="cvt-ai-use-wrap" hidden><input type="checkbox" id="cvt-ai-use" checked> Show the AI version in the CV, letter and email</label>
+                        </div>
+                        <p class="cvt-ai-msg" id="cvt-ai-msg" role="status" aria-live="polite" hidden></p>
+                        <div class="cvt-ai-buy" id="cvt-ai-buy" hidden></div>
+                        <div class="cvt-ai-out" id="cvt-ai-out" aria-live="polite"></div>
+                        <p class="cvt-hint">Your first AI tailor is free. Then KES 100 each, or KES 500 for 10, by M-Pesa. If the AI fails, the credit is given back. Your CV and the job are sent to Anthropic's Claude to write the text (see the <a href="privacy.html">privacy notice</a>).</p>
+                    </section>
                     ${step(4, 'Hand off to an AI assistant <small>(optional)</small>', `
                     <p class="cvt-warn">${icon('check')} <span>AI assistants can still make things up. The prompt below forbids it and asks for a source id after every bullet: check each line against this page before you send your CV. Then paste the result in step 5.</span></p>
                     <div class="field">
@@ -1652,17 +1665,17 @@ function cvTailorPage() {
             </div>
         </section>
     </main>
-` + footer('    <script defer src="../js/config.js?v=14"></script>\n    <script defer src="../js/cv-tailor-core.js?v=3"></script>\n    <script defer src="../js/cv-import.js?v=1"></script>\n    <script defer src="../js/cv-tailor.js?v=3"></script>\n    <script defer src="../js/cv-mycv.js?v=1"></script>\n');
+` + footer('    <script defer src="../js/config.js?v=15"></script>\n    <script defer src="../js/cv-tailor-core.js?v=4"></script>\n    <script defer src="../js/cv-import.js?v=1"></script>\n    <script defer src="../js/cv-tailor.js?v=4"></script>\n    <script defer src="../js/cv-ai.js?v=1"></script>\n    <script defer src="../js/cv-mycv.js?v=2"></script>\n');
 }
 
 /* ---------- CV tailor: Terms and conditions, Privacy notice ----------
    Change the text here, then raise TERMS_VERSION in js/cv-mycv.js (and LEGAL_DATE below):
    everyone is asked to accept the new version the next time they open the CV tailor. */
-const LEGAL_DATE = '22 November 2026';
+const LEGAL_DATE = '8 December 2026';
 function legalPage(file, title, description, kicker, body) {
     const url = SITE + 'cv-tailor/' + file;
     const contact = '<a href="../index.html#contact" class="js-email" data-user="edisonochieng24" data-domain="gmail.com">email</a> or <a href="https://wa.me/' + WHATSAPP + '" target="_blank" rel="noopener">WhatsApp ' + WHATSAPP.replace(/^254/, '+254 ').replace(/(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3') + '</a>';
-    return head({ title: title + ' | CV tailor | Nexus CAD Studio', description, url, image: SITE + 'og-image.jpg?v=2', type: 'website', jsonld: { '@context': 'https://schema.org', '@type': 'WebPage', name: title, url, dateModified: '2026-11-22' } }) + '\n' + header('') + `
+    return head({ title: title + ' | CV tailor | Nexus CAD Studio', description, url, image: SITE + 'og-image.jpg?v=2', type: 'website', jsonld: { '@context': 'https://schema.org', '@type': 'WebPage', name: title, url, dateModified: '2026-12-08' } }) + '\n' + header('') + `
     <main id="main">
         <section class="page-hero theme-violet">
             <div class="container page-hero-inner narrow">
@@ -1717,7 +1730,9 @@ function cvTermsPage() {
 </ul>
 
 <h2>5. AI assistants</h2>
-<p>The CV tailor itself does not send your information to any AI service. If you choose to copy its prompt into an AI assistant (for example ChatGPT, Claude or Gemini), that service's own terms and privacy policy apply, and it may get things wrong. Check its output against your CV; the "Check text" step helps, but it can't catch everything.</p>
+<p><strong>Tailor with AI</strong> uses Anthropic's Claude to rewrite your CV lines, cover letter and email for one job, and only when you press the button. The AI is told to use only the facts in your CV, and every sentence it writes is checked against your CV, but it can still get things wrong: read everything before you send it, and remove anything that isn't true. The match score, keyword lists and interview tips are guidance, not a promise of an interview or a job.</p>
+<p><strong>Credits:</strong> your first AI tailor is free. After that, each AI tailor uses one credit, bought by M-Pesa at the prices shown on the page. If the AI fails to finish, the credit is given back automatically. Credits are for your own job applications, don't expire, and can't be exchanged for cash; if you were charged for something that didn't work, contact us and we will put it right.</p>
+<p>If you copy the tailor's prompt into another AI assistant (for example ChatGPT or Gemini), that service's own terms and privacy policy apply.</p>
 
 <h2>6. Fair use</h2>
 <p>Don't try to access other people's accounts or data, overload or attack the service, copy it in bulk with automated tools, or resell it. We may suspend or close accounts that break these terms or are used for fraud.</p>
@@ -1777,8 +1792,9 @@ function cvPrivacyPage() {
 <h2>Keeping it safe</h2>
 <p>You log in with a one-time code sent to your email, sessions end after 30 days, data travels over encrypted connections (HTTPS), and only your login can read your CV from the website. No system is completely secure, so please leave out information employers don't need (such as your ID number, date of birth or bank details), and log out on shared computers.</p>
 
-<h2>AI assistants</h2>
-<p>The CV tailor does not send your data to any AI service. If you copy its prompt into an AI assistant yourself, that service's privacy policy applies to what you paste there.</p>
+<h2>Tailor with AI</h2>
+<p>The CV tailor only sends your data to an AI service when you press <strong>"Tailor with AI"</strong>. Then the job description, your instructions and the CV lines you ticked (your name, title, location and links, but never your email address or phone number) are sent over an encrypted connection to our server on Cloudflare, which passes them to Anthropic's Claude AI to write the tailored text. Anthropic processes them as our service provider, on servers that may be outside Kenya; under its commercial terms it does not use them to train its AI models, and it keeps them only for a limited time, mainly for safety and abuse checks (see Anthropic's privacy policy at <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener">anthropic.com/legal/privacy</a>). We don't store the job description or the AI's answer: the answer comes straight back to your browser and is kept there, like your other drafts. To count your AI credits, the sheet keeps the date, your email and each credit used or bought (with the M-Pesa receipt number when you buy a pack).</p>
+<p>If you copy the tailor's prompt into another AI assistant yourself, that service's privacy policy applies to what you paste there.</p>
 
 <h2>Children</h2>
 <p>If you are under 18, please use the CV tailor with the permission of a parent or guardian.</p>

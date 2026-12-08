@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://api.web3forms.com https://feeds.behold.so https://*.goatcounter.com https://www.gstatic.com; frame-src https://www.youtube-nocookie.com https://calendar.google.com https://calendly.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://api.web3forms.com https://feeds.behold.so https://*.goatcounter.com https://www.gstatic.com https://*.workers.dev; frame-src https://www.youtube-nocookie.com https://calendar.google.com https://calendly.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Free CV tailor: CV, cover letter &amp; email for every job | Nexus CAD Studio</title>
     <meta name="description" content="Free CV tailor for members: upload your CV (PDF or Word), paste a job advert, and get a matching one-page CV, cover letter and application email built only from your real experience.">
@@ -55,7 +55,7 @@
         }
     }
     </script>
-    <link rel="stylesheet" href="../css/cv-tailor.css?v=5">
+    <link rel="stylesheet" href="../css/cv-tailor.css?v=6">
 </head>
 <body class="subpage cvt-body">
 
@@ -237,6 +237,19 @@
                         <button type="button" class="btn btn-outline" data-act="reset-choices">Reset to the job's ranking</button>
                     </div>
                     <div id="cvt-pick" data-no-i18n></div></section>
+                    <section class="cvt-card cvt-ai" id="cvt-ai" aria-labelledby="cvt-ai-h">
+                        <h2 class="cvt-h" id="cvt-ai-h"><span class="cvt-n" aria-hidden="true">AI</span> Tailor with AI <small id="cvt-ai-credits"></small></h2>
+                        <p class="cvt-help">One click: AI rewrites your profile and bullets in the job's own words, writes the cover letter and email, scores your match, lists the advert's ATS keywords and prepares you for the interview. It only uses facts from <strong>your</strong> CV, and every sentence is checked against it: anything new is marked for you to check.</p>
+                        <div class="cvt-actions">
+                            <button type="button" class="btn btn-navy" id="cvt-ai-run"><span>Tailor with AI</span></button>
+                            <button type="button" class="btn btn-outline" id="cvt-ai-buy-btn">Buy credits</button>
+                            <label class="cvt-inline" id="cvt-ai-use-wrap" hidden><input type="checkbox" id="cvt-ai-use" checked> Show the AI version in the CV, letter and email</label>
+                        </div>
+                        <p class="cvt-ai-msg" id="cvt-ai-msg" role="status" aria-live="polite" hidden></p>
+                        <div class="cvt-ai-buy" id="cvt-ai-buy" hidden></div>
+                        <div class="cvt-ai-out" id="cvt-ai-out" aria-live="polite"></div>
+                        <p class="cvt-hint">Your first AI tailor is free. Then KES 100 each, or KES 500 for 10, by M-Pesa. If the AI fails, the credit is given back. Your CV and the job are sent to Anthropic's Claude to write the text (see the <a href="privacy.html">privacy notice</a>).</p>
+                    </section>
                     <section class="cvt-card"><h2 class="cvt-h"><span class="cvt-n">4</span> Hand off to an AI assistant <small>(optional)</small></h2>
                     <p class="cvt-warn"><svg aria-hidden="true"><use href="#i-check"/></svg> <span>AI assistants can still make things up. The prompt below forbids it and asks for a source id after every bullet: check each line against this page before you send your CV. Then paste the result in step 5.</span></p>
                     <div class="field">
@@ -354,11 +367,12 @@
 
     <a class="fab-wa" href="https://wa.me/254708639473" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><svg aria-hidden="true"><use href="#i-whatsapp"/></svg></a>
 
-    <script defer src="../js/config.js?v=14"></script>
-    <script defer src="../js/cv-tailor-core.js?v=3"></script>
+    <script defer src="../js/config.js?v=15"></script>
+    <script defer src="../js/cv-tailor-core.js?v=4"></script>
     <script defer src="../js/cv-import.js?v=1"></script>
-    <script defer src="../js/cv-tailor.js?v=3"></script>
-    <script defer src="../js/cv-mycv.js?v=1"></script>
+    <script defer src="../js/cv-tailor.js?v=4"></script>
+    <script defer src="../js/cv-ai.js?v=1"></script>
+    <script defer src="../js/cv-mycv.js?v=2"></script>
     <script defer src="../js/i18n.js?v=6" data-fr="../js/i18n-fr.js?v=40" data-sw="../js/i18n-sw.js?v=37" data-fr-sheet="../js/i18n-sheet-fr.js" data-sw-sheet="../js/i18n-sheet-sw.js"></script>
     <script defer src="../js/pages.js?v=20"></script>
     <script defer src="../js/account.js?v=4" data-api="https://script.google.com/macros/s/AKfycbzhZ6fb-p7uUTFm7GCl3dvCEaiIM1p___NvuTYyAhejrTvfyUEGOq5fXxVbpROj9ok0/exec"></script>

@@ -92,6 +92,14 @@ window.SITE_CONFIG = {
         owner: ['edisonochieng24', 'gmail.com']
     },
 
+    // AI CV tailor (cv-tailor/ "Tailor with AI"): the Cloudflare Worker's address, ending in /tailor
+    // (worker/README.md shows how to get it). Empty = the card says "coming soon".
+    // Packs are only what the page shows: the real prices are CVAI_PACKS in tools/google-sheet-script.gs.
+    cvAi: {
+        api: '',
+        packs: [{ id: 'cv1', price: 100, credits: 1 }, { id: 'cv10', price: 500, credits: 10 }]
+    },
+
     // 3D viewer library, hosted with the site (path from the site's top folder; see js/vendor/README.md)
     modelViewerSrc: 'js/vendor/model-viewer-3.5.0.min.js'
 };

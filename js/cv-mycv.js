@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const TERMS_VERSION = '2026-11-22';   // change this (and the terms pages) to ask everyone to accept new terms
+    const TERMS_VERSION = '2026-12-08';   // change this (and the terms pages) to ask everyone to accept new terms
     const C = window.CVTailor, I = window.CVImport;
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -1,0 +1,17 @@
+{
+  "name": "nexus-cv-ai",
+  "private": true,
+  "description": "AI CV tailor backend for cv-tailor/: holds the Claude API key, takes a credit from the Google Sheet, calls Claude.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

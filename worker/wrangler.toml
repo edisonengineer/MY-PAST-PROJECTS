@@ -1,0 +1,17 @@
+# Cloudflare Worker for the AI CV tailor. Setup: worker/README.md
+name = "nexus-cv-ai"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# The Google Sheet web app (the same URL as reviewsApi in js/config.js)
+SHEET_API = "https://script.google.com/macros/s/AKfycbzhZ6fb-p7uUTFm7GCl3dvCEaiIM1p___NvuTYyAhejrTvfyUEGOq5fXxVbpROj9ok0/exec"
+# Pages allowed to call this Worker (comma separated). Add http://localhost:8000 to test locally.
+ALLOWED_ORIGINS = "https://edisonengineer.github.io"
+# Claude model
+MODEL = "claude-opus-5-5"
+
+# Secrets (never put them in this file):
+#   npx wrangler secret put ANTHROPIC_API_KEY   your key from platform.claude.com
+#   npx wrangler secret put SHEET_SECRET        Website menu > "AI CV tailor: show the Worker secret"

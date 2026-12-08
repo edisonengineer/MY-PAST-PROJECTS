@@ -904,7 +904,57 @@
     }
     const COMMON_CAPS = new Set('profile summary experience projects project education skills skill certifications certification languages memberships notes for me selected relevant tools the a an and of in at i my with to on by key core technical professional bsc mechanical engineering engineer design designer graphic june july august december april november jan feb mar apr may jun jul aug sep sept oct nov dec january february march september october present cad 3d 2d kenya nairobi university dear yours sincerely faithfully kind regards thank thanks please why portfolio linkedin hiring team re application during several finally one in my most i\'m i\'ve as'.split(' '));
 
-    const API = { TERMS, GROUPS, FOCUS, LIMITS, PRESETS, RULES, itemsOf, analyse, rank, defaults, compose, trimOrder, grounded, markdown, payload, prompt, factCheck, norm, tone, normalizeMaster, sanitizeRaw, emptyRaw, rawStats, certKind, hash, slug, coverLetter, applicationEmail, jobRef, jobEmail, proofs };
+    /* ---------------- 5. AI tailor (worker/ on Cloudflare): merge Claude's rewrite ----------------
+       applyAi(cv, master, ai, job) lays the AI's wording over a composed CV (the lines ticked in step 3):
+       roles, projects, dates, education and certificates stay as they are in the master CV; only the
+       headline, profile, skills line and bullets change. Every new sentence is fact-checked against
+       the master; a bullet with a problem gets  flag: [...]  so the page can mark it.
+       Roles or projects the AI left out keep their original bullets. */
+    // A good rewrite uses broad phrases like these for what the CV shows in other words: not flagged in AI text.
+    // Named tools, software, standards, certificates, numbers and multi-word names always are.
+    const AI_BROAD = new Set(TERMS.filter((t) => t[2] === 'domain').map((t) => t[1]).concat(['2D technical drawings', 'Manufacturing processes', '3D modelling', 'Assemblies',
+        'Engineering simulation', 'Fabrication', 'Prototyping', 'Testing & validation', 'Graphic design', 'Print design', 'Automation & scripting', 'Data analysis']));
+    function applyAi(cv, master, ai, job) {
+        const c = (ai && ai.cv) || {};
+        const jobText = ' ' + String(job || '').toLowerCase().replace(/\s+/g, ' ') + ' ';   // names from the advert (company, role, recipient) are fine
+        const out = JSON.parse(JSON.stringify(cv));
+        const flagged = [];
+        const check = (text, where) => {
+            const f = factCheck(text, master).filter((x) => !(x.kind === 'id' || (x.kind === 'term' && AI_BROAD.has(x.text)) || (x.kind === 'name' && (/^[A-Z][a-z]+$/.test(x.text) || jobText.includes(' ' + x.text.toLowerCase())))));
+            if (f.length) flagged.push({ where, text, flags: f });
+            return f;
+        };
+        if (c.headline) { out.person.title = c.headline; const f = check(c.headline, 'Headline'); if (f.length) out.person.titleFlag = f; }
+        if (c.summary) { const f = check(c.summary, 'Profile'); out.summary = { id: (cv.summary && cv.summary.id) || 'ai-summary', text: c.summary, ai: true, flag: f.length ? f : null }; }
+        if (Array.isArray(c.key_skills) && c.key_skills.length) {
+            out.keySkills = c.key_skills.slice(0, 14);
+            const f = check(out.keySkills.join(', '), 'Relevant skills');
+            out.keySkillsFlag = f.length ? f : null;
+        }
+        const swap = (list, aiList, label) => {
+            const byId = new Map((aiList || []).map((x) => [x.id, x]));
+            const rank = new Map((aiList || []).map((x, i) => [x.id, i]));
+            list.forEach((x) => {
+                const a = byId.get(x.id);
+                if (!a || !a.bullets || !a.bullets.length) return;
+                x.points = a.bullets.map((b, i) => {
+                    const f = check(b.text, label(x));
+                    return { id: x.id + '-ai' + i, text: b.text, sources: b.sources || [], ai: true, flag: f.length ? f : null };
+                });
+            });
+            return rank;
+        };
+        swap(out.experience, c.experience, (x) => x.role + ', ' + x.org);
+        const prank = swap(out.projects, c.projects, (p) => p.title);
+        // Projects follow the AI's order of relevance (experience stays in date order)
+        out.projects.sort((a, b) => (prank.has(a.id) ? prank.get(a.id) : 99) - (prank.has(b.id) ? prank.get(b.id) : 99));
+        const letter = (ai && ai.cover_letter) || {};
+        (letter.paragraphs || []).forEach((t, i) => check(t, 'Cover letter, paragraph ' + (i + 1)));
+        if (ai && ai.email && ai.email.body) check(ai.email.body, 'Email');
+        return { cv: out, flagged };
+    }
+
+    const API = { TERMS, GROUPS, FOCUS, LIMITS, PRESETS, RULES, itemsOf, analyse, rank, defaults, compose, trimOrder, grounded, markdown, payload, prompt, factCheck, norm, tone, normalizeMaster, sanitizeRaw, emptyRaw, rawStats, certKind, hash, slug, coverLetter, applicationEmail, jobRef, jobEmail, proofs, applyAi };
     if (typeof module === 'object' && module.exports) module.exports = API;
     root.CVTailor = API;
 })(typeof window !== 'undefined' ? window : globalThis);

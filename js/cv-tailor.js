@@ -17,7 +17,7 @@
     const app = document.getElementById('cvt-app');
     if (!app || !C) return;
 
-    let KEY = { draft: 'cvTailor.draft.v1', jobs: 'cvTailor.jobs.v1', prompt: 'cvTailor.prompt.v1', preset: 'cvTailor.preset.v1' };
+    let KEY = { draft: 'cvTailor.draft.v1', jobs: 'cvTailor.jobs.v1', prompt: 'cvTailor.prompt.v1', preset: 'cvTailor.preset.v1', ai: 'cvTailor.ai.v1' };
     let OPTS = {};
     const isEmpty = () => !M || (!M.experience.length && !M.projects.length && !M.summary.text && !M.education.length);
     const $ = (id) => document.getElementById(id);
@@ -29,9 +29,16 @@
     };
     const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
-    const blank = () => ({ jd: '', role: '', company: '', recipient: '', to: '', subject: 0, focus: 'auto', length: 1, include: {}, order: {}, photo: false, email: true, sources: false, tab: 'cv' });
+    const blank = () => ({ jd: '', role: '', company: '', recipient: '', to: '', subject: 0, focus: 'auto', length: 1, include: {}, order: {}, photo: false, email: true, sources: false, tab: 'cv', ai: true });
     let state = blank();
     let analysis = null, result = null;
+    // The last AI tailor (js/cv-ai.js), kept per account with the job it was for: { h (job hash), at, ai }
+    let aiStore = null;
+    const jobHash = () => C.hash(String(state.jd || '').trim());
+    const aiFor = () => (aiStore && aiStore.ai && aiStore.h === jobHash() ? aiStore.ai : null);   // for this job, shown or not
+    const aiNow = () => (state.ai !== false ? aiFor() : null);                                     // shown in the preview
+    const view = () => { const ai = aiNow(); return ai && !isEmpty() ? C.applyAi(result.cv, M, ai, [state.jd, state.role, state.company, state.recipient].join('\n')) : null; };
+    const shownCv = () => { const v = view(); return v ? v.cv : result.cv; };
 
     const el = {
         jd: $('cvt-jd'), role: $('cvt-role'), company: $('cvt-company'), focus: $('cvt-focus'), length: $('cvt-length'),
@@ -147,19 +154,23 @@
             el.paper.innerHTML = '<div class="cvt-placeholder"><h2>Your tailored CV appears here</h2><p>Add your CV in <strong>My CV</strong> (upload a PDF or Word file, or paste it), then paste a job description.</p></div>';
             return fitPaper();
         }
-        const cv = result.cv, p = cv.person;
+        const v = view(), cv = v ? v.cv : result.cv, p = cv.person;
         const mail = mailOf(p);
+        // AI lines the fact check is unsure about: marked on screen only (never printed)
+        const fl = (f) => (f && f.length ? ' class="cvp-flag" title="' + esc('Check: ' + f.map((x) => x.text).join(', ') + ' is not in your CV') + '"' : '');
+        const li = (b) => '<li' + fl(b.flag) + '>' + esc(b.text) + '</li>';
         const contact = [esc(p.location), esc(p.phone), state.email !== false && mail ? esc(mail) : '', p.linkedin ? '<a href="' + esc(p.linkedin) + '">' + esc(short(p.linkedin)) + '</a>' : '', p.website ? '<a href="' + esc(p.website) + '">' + esc(short(p.website)) + '</a>' : ''].filter(Boolean).join('<span aria-hidden="true"> · </span>');
         const h = (t) => '<h2>' + t + '</h2>';
         let html = '<header class="cvp-head">' + (state.photo && OPTS.photo ? '<img class="cvp-photo" src="' + esc(OPTS.photo) + '" alt="" data-remove-on-error>' : '') +
-            '<div><h1>' + esc(p.name) + '</h1><p class="cvp-title">' + esc(p.title) + '</p><p class="cvp-contact">' + contact + '</p></div></header>';
-        if (cv.summary) html += '<section>' + h('Profile') + '<p>' + esc(cv.summary.text) + '</p>' + (cv.keySkills.length ? '<p class="cvp-key"><strong>Relevant skills:</strong> ' + cv.keySkills.map(esc).join(' · ') + '</p>' : '') + '</section>';
-        else if (cv.keySkills.length) html += '<section><p class="cvp-key"><strong>Relevant skills:</strong> ' + cv.keySkills.map(esc).join(' · ') + '</p></section>';
+            '<div><h1>' + esc(p.name) + '</h1><p class="cvp-title"><span' + fl(p.titleFlag) + '>' + esc(p.title) + '</span></p><p class="cvp-contact">' + contact + '</p></div></header>';
+        const keys = cv.keySkills.length ? '<p class="cvp-key"><strong>Relevant skills:</strong> <span' + fl(cv.keySkillsFlag) + '>' + cv.keySkills.map(esc).join(' · ') + '</span></p>' : '';
+        if (cv.summary) html += '<section>' + h('Profile') + '<p><span' + fl(cv.summary.flag) + '>' + esc(cv.summary.text) + '</span></p>' + keys + '</section>';
+        else if (keys) html += '<section>' + keys + '</section>';
         if (cv.experience.length) html += '<section>' + h('Experience') + cv.experience.map((x) => '<article class="cvp-item"><header><h3>' + esc(x.role) + '</h3><span>' + esc(x.dates) + '</span></header><p class="cvp-org">' + esc(x.org) + '</p>' +
-            (x.points.length ? '<ul>' + x.points.map((b) => '<li>' + esc(b.text) + '</li>').join('') + '</ul>' : '') + '</article>').join('') + '</section>';
+            (x.points.length ? '<ul>' + x.points.map(li).join('') + '</ul>' : '') + '</article>').join('') + '</section>';
         if (cv.projects.length) html += '<section>' + h('Selected projects') + cv.projects.map((pr) => '<article class="cvp-item"><header><h3>' + esc(pr.title) + '</h3><span>' + esc(pr.year) + '</span></header>' +
             (pr.subtitle ? '<p class="cvp-org">' + esc(pr.subtitle) + '</p>' : '') + '<p>' + esc(pr.summary) + '</p>' +
-            (pr.points.length ? '<ul>' + pr.points.map((b) => '<li>' + esc(b.text) + '</li>').join('') + '</ul>' : '') +
+            (pr.points.length ? '<ul>' + pr.points.map(li).join('') + '</ul>' : '') +
             (pr.tags.length ? '<p class="cvp-tags">' + pr.tags.map(esc).join(' · ') + '</p>' : '') + '</article>').join('') + '</section>';
         if (cv.education.length) html += '<section>' + h('Education') + cv.education.map((e) => '<article class="cvp-item"><header><h3>' + esc(e.title) + '</h3><span>' + esc(e.dates) + '</span></header><p class="cvp-org">' + esc(e.org) + '</p>' + (e.note ? '<p>' + esc(e.note) + '</p>' : '') + '</article>').join('') + '</section>';
         const side = [];
@@ -168,6 +179,7 @@
         if (cv.languages.length) side.push('<section>' + h('Languages') + '<p>' + cv.languages.map(esc).join(' · ') + '</p></section>');
         if (cv.memberships.length) side.push('<section>' + h('Memberships') + '<ul>' + cv.memberships.map((m) => '<li>' + esc(m) + '</li>').join('') + '</ul></section>');
         el.paper.classList.toggle('is-compact', state.length !== 2);
+        el.paper.classList.toggle('is-ai', !!v);
         el.paper.innerHTML = html + (side.length ? '<div class="cvp-cols">' + side.join('') + '</div>' : '');
         fitPaper();
     }
@@ -222,6 +234,14 @@
         }
         letter = C.coverLetter(result.cv, analysis, M, target(), ins);
         mail = C.applicationEmail(result.cv, analysis, M, target(), ins);
+        const ai = aiNow();
+        if (ai && ai.cover_letter && ai.cover_letter.paragraphs.length) {
+            const L = ai.cover_letter, paras = L.paragraphs;
+            letter = Object.assign({}, letter, { ai: true, salutation: L.salutation || letter.salutation, signoff: L.signoff || letter.signoff, paragraphs: paras.map((t) => [{ t }]),
+                words: paras.join(' ').split(/\s+/).filter(Boolean).length,
+                plain: [L.salutation || letter.salutation].concat(paras, [(L.signoff || letter.signoff) + '\n\n' + M.person.name]).join('\n\n') });
+        }
+        if (ai && ai.email && ai.email.body) mail = Object.assign({}, mail, { subjects: [ai.email.subject].filter(Boolean).concat(mail.subjects.filter((x) => x !== ai.email.subject)), body: ai.email.body });
         const part = (x) => x.src ? '<span class="cvl-fact" data-src="' + esc(x.src) + '" title="From: ' + esc(srcLabel(x.src)) + '">' + esc(x.t) + '</span>' : esc(x.t);
         const p = M.person;
         el.letter.classList.toggle('show-sources', !!state.sources);
@@ -232,7 +252,7 @@
             '<p>' + esc(letter.salutation) + '</p>' +
             letter.paragraphs.map((ps) => '<p>' + ps.map(part).join('').replace(/\s+([.,])/g, '$1') + '</p>').join('') +
             '<p class="cvl-sign">' + esc(letter.signoff) + '<br><br>' + esc(p.name) + '</p>';
-        el.letterTone.textContent = 'Tone: ' + (letter.tone.warm ? 'warm' : 'formal') + (letter.tone.concise ? ', concise' : '') + ' (from your instructions in step 4).';
+        el.letterTone.textContent = letter.ai ? 'Written by AI from your CV for this job. Read it once before sending; untick "Show the AI version" to see the plain draft.' : 'Tone: ' + (letter.tone.warm ? 'warm' : 'formal') + (letter.tone.concise ? ', concise' : '') + ' (from your instructions in step 4).';
         fitLetter();
         // Email
         if (!(state.subject < mail.subjects.length)) state.subject = 0;
@@ -287,7 +307,7 @@
     function refresh(full) {
         if (full || !analysis) analysis = C.analyse(state.jd, M, state.focus, target());
         result = C.compose(M, analysis, { length: state.length }, state);
-        if (full) renderMatch();
+        if (full) { renderMatch(); document.dispatchEvent(new CustomEvent('cvt:job')); }
         renderPick();
         renderPaper();
         renderApplication();
@@ -352,6 +372,7 @@
         else if (act === 'new') {
             if ((state.jd.trim() || Object.keys(state.include).length) && !confirm('Clear this job and start a new one? Saved jobs and your prompt are kept.')) return;
             state = Object.assign(blank(), { photo: state.photo, email: state.email, focus: state.focus, length: state.length, tab: state.tab, sources: state.sources });
+            document.dispatchEvent(new CustomEvent('cvt:job'));
             store.set(KEY.draft, state); fillForm(); refresh(true); el.jd.focus(); say('Cleared. Paste the next job description.');
         } else if (act === 'save-job') {
             const jobs = store.get(KEY.jobs, []);
@@ -374,9 +395,9 @@
         else if (act === 'copy-letter') { if (letter) copy(letter.plain, 'Cover letter copied.'); }
         else if (act === 'copy-email') copy(mail.body, 'Email copied. Attach your CV and cover letter PDFs before sending.');
         else if (act === 'copy-subject') copy(mail.subjects[Number(b.dataset.i)] || '', 'Subject line copied.');
-        else if (act === 'copy-md') copy(C.markdown(result.cv, target()), 'Markdown CV copied.');
+        else if (act === 'copy-md') copy(C.markdown(shownCv(), target()), 'Markdown CV copied.');
         else if (act === 'copy-json') copy(JSON.stringify(C.payload(result.cv, analysis, target(), extras()), null, 2), 'JSON copied.');
-        else if (act === 'dl-md') download(name() + '.md', C.markdown(result.cv, target()), 'text/markdown');
+        else if (act === 'dl-md') download(name() + '.md', C.markdown(shownCv(), target()), 'text/markdown');
         else if (act === 'dl-json') download(name() + '.json', JSON.stringify(Object.assign({ job_description: state.jd }, C.payload(result.cv, analysis, target(), extras())), null, 2), 'application/json');
         else if (act === 'print') {
             const before = document.title;
@@ -438,7 +459,8 @@
         OPTS = opts || {};
         M = master;
         const pre = OPTS.prefix || 'cvTailor.';
-        KEY = { draft: pre + 'draft.v1', jobs: pre + 'jobs.v1', prompt: pre + 'prompt.v1', preset: pre + 'preset.v1' };
+        KEY = { draft: pre + 'draft.v1', jobs: pre + 'jobs.v1', prompt: pre + 'prompt.v1', preset: pre + 'preset.v1', ai: pre + 'ai.v1' };
+        aiStore = store.get(KEY.ai, null);
         state = Object.assign(blank(), store.get(KEY.draft, {}));
         el.photo.closest('label').hidden = !OPTS.photo;
         el.instructions.value = store.get(KEY.prompt, null) || C.PRESETS.balanced.text;
@@ -458,5 +480,19 @@
         analysis = null;
         refresh(true);
     }
-    window.CVTailorUI = { boot, setMaster, say, fitAll, isEmpty };
+    /* ---------- for js/cv-ai.js ---------- */
+    // What the AI is sent: the job, your preferences and the lines ticked in step 3 (with their ids)
+    function aiContext() {
+        if (!result) return null;
+        return { jd: state.jd, target: target(), instructions: el.instructions.value, data: C.payload(result.cv, analysis, target()), name: M && M.person.name };
+    }
+    function setAi(ai) {
+        aiStore = ai ? { h: jobHash(), at: new Date().toISOString(), ai } : null;
+        if (aiStore) store.set(KEY.ai, aiStore); else store.del(KEY.ai);
+        state.ai = true; save();
+        renderPaper(); renderApplication();
+    }
+    function showAi(on) { state.ai = !!on; save(); renderPaper(); renderApplication(); }
+    const aiInfo = () => ({ ai: aiFor(), shown: !!aiNow(), at: aiStore && aiStore.at, view: view() });
+    window.CVTailorUI = { boot, setMaster, say, fitAll, isEmpty, aiContext, setAi, showAi, aiInfo, showTab: (t) => showTab(t) };
 })();

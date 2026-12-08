@@ -256,6 +256,53 @@
     .cvt-sub { margin-left: 8px; }
 }
 
+/* Tailor with AI (js/cv-ai.js) */
+.cvt-ai { border-color: color-mix(in srgb, var(--violet, #6d4bd8) 45%, var(--line)); background: linear-gradient(180deg, color-mix(in srgb, var(--violet, #6d4bd8) 7%, var(--paper)), var(--paper) 140px); }
+.cvt-ai .cvt-n { background: linear-gradient(135deg, #6d4bd8, #c4422a); color: #fff; font-size: 0.72rem; }
+.cvt-ai h3 { font-size: 0.95rem; color: var(--heading); margin: 18px 0 8px; }
+.cvt-ai ul { display: grid; gap: 6px; padding-left: 18px; list-style: disc; font-size: 0.9rem; color: var(--text-soft); }
+.cvt-ai-msg { margin-top: 12px; font-size: 0.9rem; font-weight: 600; color: var(--text-soft); }
+.cvt-ai-msg.is-error { color: #a3301b; }
+.cvt-ai-msg.is-ok { color: var(--green); }
+.cvt-ai-wait { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 600; color: var(--heading); }
+.cvt-ai-wait small { flex-basis: 100%; font-weight: 400; color: var(--muted); }
+.cvt-ai-spin { width: 20px; height: 20px; border: 3px solid color-mix(in srgb, #6d4bd8 25%, transparent); border-top-color: #6d4bd8; border-radius: 50%; animation: cvt-ai-spin 0.9s linear infinite; }
+@keyframes cvt-ai-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cvt-ai-spin { animation-duration: 3s; } }
+.cvt-ai-score { margin-top: 18px; display: flex; gap: 16px; align-items: center; }
+.cvt-ai-ring { --c: var(--green); flex: 0 0 76px; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--line) 0); }
+.cvt-ai-ring span { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); font: 800 1.35rem var(--sans); color: var(--heading); }
+.cvt-ai-score.is-mid .cvt-ai-ring { --c: #d99a00; }
+.cvt-ai-score.is-low .cvt-ai-ring { --c: #c4422a; }
+.cvt-ai-verdict { font-size: 0.95rem; color: var(--text-soft); }
+.cvt-ai-verdict strong { display: block; color: var(--heading); }
+.cvt-ai-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 20px; }
+.cvt-ai-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.cvt-ai-chips span { padding: 4px 10px; border-radius: 99px; font-size: 0.8rem; font-weight: 600; }
+.cvt-ai-chips .is-in { background: #e8f8ef; color: #0d5a35; }
+.cvt-ai-chips .is-out { background: #fff1ec; color: #8a2c17; }
+[data-theme="dark"] .cvt-ai-chips .is-in { background: #123426; color: #a9ecc8; }
+[data-theme="dark"] .cvt-ai-chips .is-out { background: #3b1d16; color: #ffc6b6; }
+.cvt-ai-flags { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: #fff6e0; color: #5c4300; }
+.cvt-ai-flags h3 { margin-top: 0; color: inherit; }
+.cvt-ai-flags ul { color: inherit; }
+.cvt-ai-flags mark { background: #ffd65c; color: #3a2a00; padding: 0 3px; border-radius: 3px; }
+[data-theme="dark"] .cvt-ai-flags { background: #3a2f10; color: #f3dfa6; }
+.cvt-ai-qs { display: grid; gap: 8px; }
+.cvt-ai-qs details { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--paper); }
+.cvt-ai-qs summary { cursor: pointer; font-weight: 600; color: var(--heading); font-size: 0.92rem; }
+.cvt-ai-qs p { margin-top: 8px; font-size: 0.88rem; color: var(--text-soft); }
+.cvt-ai-qs small { font-weight: 700; color: var(--muted); }
+.cvt-ai-buy { margin-top: 14px; padding: 14px; border: 1px dashed var(--line); border-radius: 12px; }
+.cvt-ai-packs { display: grid; gap: 8px; margin-bottom: 12px; }
+.cvt-ai-pack { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; font-size: 0.92rem; }
+.cvt-ai-pack:has(input:checked) { border-color: #2e9b34; box-shadow: 0 0 0 2px color-mix(in srgb, #2e9b34 25%, transparent); }
+.cvt-ai-pack small { color: var(--muted); }
+/* AI lines the fact check is unsure about (screen only) */
+.cvt-paper .cvp-flag { background: #fff1b8; box-shadow: 0 0 0 2px #fff1b8; border-radius: 2px; cursor: help; }
+.cvt-paper li.cvp-flag::marker { color: #c4422a; }
+
+
 @media print {
     @page { size: A4; margin: 12mm 14mm; }   /* js/cv-tailor.js counts pages with these margins */
     html { font-size: 16px; }
@@ -272,5 +319,6 @@
     .cvt-paper a { color: #1f4fd1 !important; }
     .cvt-letter { font-size: 10.6pt; }
     .cvt-letter .cvl-fact { background: none !important; box-shadow: none !important; }
+    .cvt-paper .cvp-flag { background: none !important; box-shadow: none !important; }
     .cvt-email .cvt-card { border: 0; padding: 0; }
 }

@@ -340,6 +340,56 @@ testAsync('PDF text with positions becomes lines, a sidebar is read column by co
     assert.deepStrictEqual(one, ['Hello world']);
 });
 
+console.log('\nAI tailor (applyAi)');
+{
+    const jd = 'Mechanical design engineer. Must have SolidWorks, AutoCAD and FEA. Produce manufacturing drawings to ISO standards.';
+    const analysis = C.analyse(jd, master, 'auto', { role: 'Design Engineer' });
+    const res = C.compose(master, analysis, { length: 2 }, {});
+    const x0 = res.cv.experience[0], p0 = res.cv.projects[0];
+    const ai = {
+        cv: {
+            headline: master.person.title, summary: master.summary.text, key_skills: ['SolidWorks'],
+            experience: [{ id: x0.id, bullets: [{ text: x0.points[0] ? x0.points[0].text : 'Worked on design.', sources: [] }, { text: 'Cut production costs by 40% for 25 clients.', sources: [] }] }],
+            projects: [{ id: 'not-a-real-project', bullets: [{ text: 'Invented.', sources: [] }] }].concat(p0 ? [{ id: p0.id, bullets: [{ text: p0.points[0] ? p0.points[0].text : p0.summary, sources: [] }] }] : [])
+        },
+        cover_letter: { salutation: 'Dear Hiring Team,', paragraphs: ['I hold a PhD from Harvard University.'], signoff: 'Yours sincerely,' },
+        email: { subject: 's', body: 'Hello' }
+    };
+    const v = C.applyAi(res.cv, master, ai);
+    test('roles, organisations and dates never change', () => {
+        assert.deepStrictEqual(v.cv.experience.map((x) => [x.id, x.role, x.org, x.dates]), res.cv.experience.map((x) => [x.id, x.role, x.org, x.dates]));
+        assert.deepStrictEqual(v.cv.education, res.cv.education);
+        assert.deepStrictEqual(v.cv.certificates, res.cv.certificates);
+    });
+    test('an invented number is flagged on its bullet', () => {
+        const b = v.cv.experience[0].points[1];
+        assert.ok(b.ai && b.flag && b.flag.some((f) => f.kind === 'number'), JSON.stringify(b));
+    });
+    test('your own words are not flagged', () => {
+        if (x0.points[0]) assert.strictEqual(v.cv.experience[0].points[0].flag, null);
+        assert.strictEqual(v.cv.summary.flag, null);
+    });
+    test('a project the AI made up is ignored; the others keep their bullets', () => {
+        assert.ok(!v.cv.projects.some((p) => p.id === 'not-a-real-project'));
+        assert.strictEqual(v.cv.projects.length, res.cv.projects.length);
+        assert.deepStrictEqual(v.cv.experience.slice(1).map((x) => x.points), res.cv.experience.slice(1).map((x) => x.points));
+    });
+    test('an invented claim in the cover letter is listed', () => {
+        assert.ok(v.flagged.some((f) => /Cover letter/.test(f.where)), JSON.stringify(v.flagged.map((f) => f.where)));
+    });
+    test('names from the job advert are fine in the letter; other new names are not', () => {
+        const a2 = Object.assign({}, ai, { cover_letter: { salutation: 'Dear Ms Wanjiru Otieno,', paragraphs: ['I am applying to Acme Fabrication Ltd as a Design Engineer.', 'I also worked at Toyota Kenya.'], signoff: 'Yours,' } });
+        const v2 = C.applyAi(res.cv, master, a2, 'Design Engineer at Acme Fabrication Ltd. Contact Wanjiru Otieno.');
+        const where = v2.flagged.map((f) => f.where + ': ' + f.flags.map((x) => x.text).join(', ')).join(' | ');
+        assert.ok(!/Acme/.test(where), where);
+        assert.ok(/Toyota Kenya/.test(where), where);
+    });
+    test('the composed CV itself is not changed', () => {
+        assert.notStrictEqual(v.cv, res.cv);
+        assert.ok(!res.cv.experience[0].points.some((b) => b.ai));
+    });
+}
+
 (async () => {
     for (const [name, fn] of asyncTests) {
         try { await fn(); passed++; console.log('  ok  ' + name); } catch (e) { failures.push(name); console.log('  FAIL ' + name + '\n       ' + e.message.split('\n').join('\n       ')); }
