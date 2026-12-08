@@ -55,7 +55,7 @@
         }
     }
     </script>
-    <link rel="stylesheet" href="../css/cv-tailor.css?v=6">
+    <link rel="stylesheet" href="../css/cv-tailor.css?v=7">
 </head>
 <body class="subpage cvt-body">
 
@@ -286,7 +286,12 @@
                             <span class="cvt-tools"><button type="button" class="btn btn-outline" data-act="fit">Fit to length</button>
                             <button type="button" class="btn btn-sun" data-act="print"><svg aria-hidden="true"><use href="#i-doc"/></svg> Print / save as PDF</button></span>
                         </div>
-                        <p class="cvt-help cvt-print-tip">In the print window choose "Save as PDF", paper A4, margins Default, and turn off headers and footers.</p>
+                        <div class="cvt-tpls" role="group" aria-label="CV design"><span>Design:</span>
+                            <button type="button" data-tpl="minimal" aria-pressed="false"><span class="cvt-tpl-sw is-minimal" aria-hidden="true"></span>Clean Minimalist</button>
+                            <button type="button" data-tpl="executive" aria-pressed="true"><span class="cvt-tpl-sw is-executive" aria-hidden="true"></span>Modern Executive</button>
+                            <button type="button" data-tpl="technical" aria-pressed="false"><span class="cvt-tpl-sw is-technical" aria-hidden="true"></span>Two-Column Technical</button>
+                        </div>
+                        <p class="cvt-help cvt-print-tip">All three designs are real text, so applicant tracking systems (ATS) read them. In the print window choose "Save as PDF", paper A4, margins Default, turn off headers and footers, and turn on <strong>Background graphics</strong> for the colours.</p>
                         <div class="cvt-stage" id="cvt-stage"><article class="cvt-paper" id="cvt-paper" data-no-i18n lang="en"></article></div>
                     </div>
                     <div class="cvt-panel" id="cvt-panel-letter" role="tabpanel" aria-labelledby="cvt-tab-letter" hidden>
@@ -370,7 +375,7 @@
     <script defer src="../js/config.js?v=15"></script>
     <script defer src="../js/cv-tailor-core.js?v=4"></script>
     <script defer src="../js/cv-import.js?v=1"></script>
-    <script defer src="../js/cv-tailor.js?v=4"></script>
+    <script defer src="../js/cv-tailor.js?v=5"></script>
     <script defer src="../js/cv-ai.js?v=1"></script>
     <script defer src="../js/cv-mycv.js?v=2"></script>
     <script defer src="../js/i18n.js?v=6" data-fr="../js/i18n-fr.js?v=40" data-sw="../js/i18n-sw.js?v=37" data-fr-sheet="../js/i18n-sheet-fr.js" data-sw-sheet="../js/i18n-sheet-sw.js"></script>

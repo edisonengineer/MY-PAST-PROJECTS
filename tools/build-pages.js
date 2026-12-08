@@ -1485,7 +1485,7 @@ function cvTailorPage() {
     const description = 'Free CV tailor for members: upload your CV (PDF or Word), paste a job advert, and get a matching one-page CV, cover letter and application email built only from your real experience.';
     return head({ title: 'Free CV tailor: CV, cover letter & email for every job | Nexus CAD Studio', description, url, image: SITE + 'og-image.jpg?v=2', type: 'website',
         jsonld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'CV tailor', url, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any', offers: { '@type': 'Offer', price: 0, priceCurrency: 'KES' } } })
-        .replace('</head>', '    <link rel="stylesheet" href="../css/cv-tailor.css?v=6">\n</head>') + '\n' + header('').replace('<body class="subpage">', '<body class="subpage cvt-body">') + `
+        .replace('</head>', '    <link rel="stylesheet" href="../css/cv-tailor.css?v=7">\n</head>') + '\n' + header('').replace('<body class="subpage">', '<body class="subpage cvt-body">') + `
     <main id="main">
         <section class="page-hero theme-violet cvt-hero">
             <div class="container page-hero-inner">
@@ -1635,7 +1635,12 @@ function cvTailorPage() {
                             <span class="cvt-tools"><button type="button" class="btn btn-outline" data-act="fit">Fit to length</button>
                             <button type="button" class="btn btn-sun" data-act="print">${icon('doc')} Print / save as PDF</button></span>
                         </div>
-                        <p class="cvt-help cvt-print-tip">In the print window choose "Save as PDF", paper A4, margins Default, and turn off headers and footers.</p>
+                        <div class="cvt-tpls" role="group" aria-label="CV design"><span>Design:</span>
+                            <button type="button" data-tpl="minimal" aria-pressed="false"><span class="cvt-tpl-sw is-minimal" aria-hidden="true"></span>Clean Minimalist</button>
+                            <button type="button" data-tpl="executive" aria-pressed="true"><span class="cvt-tpl-sw is-executive" aria-hidden="true"></span>Modern Executive</button>
+                            <button type="button" data-tpl="technical" aria-pressed="false"><span class="cvt-tpl-sw is-technical" aria-hidden="true"></span>Two-Column Technical</button>
+                        </div>
+                        <p class="cvt-help cvt-print-tip">All three designs are real text, so applicant tracking systems (ATS) read them. In the print window choose "Save as PDF", paper A4, margins Default, turn off headers and footers, and turn on <strong>Background graphics</strong> for the colours.</p>
                         <div class="cvt-stage" id="cvt-stage"><article class="cvt-paper" id="cvt-paper" data-no-i18n lang="en"></article></div>
                     </div>
                     <div class="cvt-panel" id="cvt-panel-letter" role="tabpanel" aria-labelledby="cvt-tab-letter" hidden>
@@ -1665,7 +1670,7 @@ function cvTailorPage() {
             </div>
         </section>
     </main>
-` + footer('    <script defer src="../js/config.js?v=15"></script>\n    <script defer src="../js/cv-tailor-core.js?v=4"></script>\n    <script defer src="../js/cv-import.js?v=1"></script>\n    <script defer src="../js/cv-tailor.js?v=4"></script>\n    <script defer src="../js/cv-ai.js?v=1"></script>\n    <script defer src="../js/cv-mycv.js?v=2"></script>\n');
+` + footer('    <script defer src="../js/config.js?v=15"></script>\n    <script defer src="../js/cv-tailor-core.js?v=4"></script>\n    <script defer src="../js/cv-import.js?v=1"></script>\n    <script defer src="../js/cv-tailor.js?v=5"></script>\n    <script defer src="../js/cv-ai.js?v=1"></script>\n    <script defer src="../js/cv-mycv.js?v=2"></script>\n');
 }
 
 /* ---------- CV tailor: Terms and conditions, Privacy notice ----------

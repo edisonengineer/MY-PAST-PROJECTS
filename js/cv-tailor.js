@@ -29,7 +29,8 @@
     };
     const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
-    const blank = () => ({ jd: '', role: '', company: '', recipient: '', to: '', subject: 0, focus: 'auto', length: 1, include: {}, order: {}, photo: false, email: true, sources: false, tab: 'cv', ai: true });
+    const blank = () => ({ jd: '', role: '', company: '', recipient: '', to: '', subject: 0, focus: 'auto', length: 1, include: {}, order: {}, photo: false, email: true, sources: false, tab: 'cv', ai: true, template: 'executive' });
+    const TEMPLATES = ['minimal', 'executive', 'technical'];   // CV designs (css/cv-tailor.css .tpl-*): same text, different look
     let state = blank();
     let analysis = null, result = null;
     // The last AI tailor (js/cv-ai.js), kept per account with the job it was for: { h (job hash), at, ai }
@@ -159,28 +160,47 @@
         // AI lines the fact check is unsure about: marked on screen only (never printed)
         const fl = (f) => (f && f.length ? ' class="cvp-flag" title="' + esc('Check: ' + f.map((x) => x.text).join(', ') + ' is not in your CV') + '"' : '');
         const li = (b) => '<li' + fl(b.flag) + '>' + esc(b.text) + '</li>';
-        const contact = [esc(p.location), esc(p.phone), state.email !== false && mail ? esc(mail) : '', p.linkedin ? '<a href="' + esc(p.linkedin) + '">' + esc(short(p.linkedin)) + '</a>' : '', p.website ? '<a href="' + esc(p.website) + '">' + esc(short(p.website)) + '</a>' : ''].filter(Boolean).join('<span aria-hidden="true"> · </span>');
+        const contact = [esc(p.location), esc(p.phone), state.email !== false && mail ? esc(mail) : '', p.linkedin ? '<a href="' + esc(p.linkedin) + '">' + esc(short(p.linkedin)) + '</a>' : '', p.website ? '<a href="' + esc(p.website) + '">' + esc(short(p.website)) + '</a>' : ''].filter(Boolean).join('<span class="cvp-dot" aria-hidden="true"> · </span>');
         const h = (t) => '<h2>' + t + '</h2>';
-        let html = '<header class="cvp-head">' + (state.photo && OPTS.photo ? '<img class="cvp-photo" src="' + esc(OPTS.photo) + '" alt="" data-remove-on-error>' : '') +
-            '<div><h1>' + esc(p.name) + '</h1><p class="cvp-title"><span' + fl(p.titleFlag) + '>' + esc(p.title) + '</span></p><p class="cvp-contact">' + contact + '</p></div></header>';
-        const keys = cv.keySkills.length ? '<p class="cvp-key"><strong>Relevant skills:</strong> <span' + fl(cv.keySkillsFlag) + '>' + cv.keySkills.map(esc).join(' · ') + '</span></p>' : '';
-        if (cv.summary) html += '<section>' + h('Profile') + '<p><span' + fl(cv.summary.flag) + '>' + esc(cv.summary.text) + '</span></p>' + keys + '</section>';
-        else if (keys) html += '<section>' + keys + '</section>';
-        if (cv.experience.length) html += '<section>' + h('Experience') + cv.experience.map((x) => '<article class="cvp-item"><header><h3>' + esc(x.role) + '</h3><span>' + esc(x.dates) + '</span></header><p class="cvp-org">' + esc(x.org) + '</p>' +
-            (x.points.length ? '<ul>' + x.points.map(li).join('') + '</ul>' : '') + '</article>').join('') + '</section>';
-        if (cv.projects.length) html += '<section>' + h('Selected projects') + cv.projects.map((pr) => '<article class="cvp-item"><header><h3>' + esc(pr.title) + '</h3><span>' + esc(pr.year) + '</span></header>' +
-            (pr.subtitle ? '<p class="cvp-org">' + esc(pr.subtitle) + '</p>' : '') + '<p>' + esc(pr.summary) + '</p>' +
-            (pr.points.length ? '<ul>' + pr.points.map(li).join('') + '</ul>' : '') +
-            (pr.tags.length ? '<p class="cvp-tags">' + pr.tags.map(esc).join(' · ') + '</p>' : '') + '</article>').join('') + '</section>';
-        if (cv.education.length) html += '<section>' + h('Education') + cv.education.map((e) => '<article class="cvp-item"><header><h3>' + esc(e.title) + '</h3><span>' + esc(e.dates) + '</span></header><p class="cvp-org">' + esc(e.org) + '</p>' + (e.note ? '<p>' + esc(e.note) + '</p>' : '') + '</article>').join('') + '</section>';
+        // Pills are real text with a real ", " between them (visually hidden), so PDF text and ATS read "SolidWorks, AutoCAD"
+        const pills = (list, flag) => '<span class="cvp-pills' + (flag && flag.length ? ' cvp-flag" title="' + esc('Check: ' + flag.map((x) => x.text).join(', ') + ' is not in your CV') : '') + '">' +
+            list.map((x) => '<span class="cvp-pill">' + esc(x) + '</span>').join('<span class="cvp-sep">, </span>') + '</span>';
+        // "Nexus CAD Studio, Nairobi" -> organisation + a place shown on the right (only a short trailing place name)
+        const ORGISH = /\b(?:university|college|school|institute|ltd|limited|inc|plc|association|society|company|group|studio|council|ministry|bank|agency|foundation|hospital|centre|center)\b|\(|\)/i;
+        const where = (org) => {
+            const m = /^(.+),\s*([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+)?)$/.exec(String(org || ''));
+            return m && !ORGISH.test(m[2]) ? { org: m[1], loc: m[2] } : { org: org, loc: '' };
+        };
+        const item = (title, date, org, loc, body) => '<article class="cvp-item"><header><h3>' + esc(title) + '</h3>' + (date ? '<span class="cvp-date">' + esc(date) + '</span>' : '') + '</header>' +
+            (org || loc ? '<p class="cvp-sub"><span class="cvp-org">' + esc(org) + '</span>' + (loc ? '<span class="cvp-loc">' + esc(loc) + '</span>' : '') + '</p>' : '') + body + '</article>';
+        const tpl = TEMPLATES.includes(state.template) ? state.template : 'executive';
+        let head = '<header class="cvp-head">' + (state.photo && OPTS.photo ? '<img class="cvp-photo" src="' + esc(OPTS.photo) + '" alt="" data-remove-on-error>' : '') +
+            '<div class="cvp-id"><h1>' + esc(p.name) + '</h1><p class="cvp-title"><span' + fl(p.titleFlag) + '>' + esc(p.title) + '</span></p><p class="cvp-contact">' + contact + '</p></div></header>';
+        let main = '';
+        const keys = cv.keySkills.length ? '<p class="cvp-key"><strong>Relevant skills:</strong> ' + pills(cv.keySkills, cv.keySkillsFlag) + '</p>' : '';
+        if (cv.summary) main += '<section class="cvp-profile">' + h('Profile') + '<p><span' + fl(cv.summary.flag) + '>' + esc(cv.summary.text) + '</span></p>' + keys + '</section>';
+        else if (keys) main += '<section class="cvp-profile">' + keys + '</section>';
+        if (cv.experience.length) main += '<section>' + h('Experience') + cv.experience.map((x) => { const w = where(x.org); return item(x.role, x.dates, w.org, w.loc, x.points.length ? '<ul>' + x.points.map(li).join('') + '</ul>' : ''); }).join('') + '</section>';
+        if (cv.projects.length) main += '<section>' + h('Selected projects') + cv.projects.map((pr) => item(pr.title, pr.year, pr.subtitle, '',
+            (pr.summary ? '<p class="cvp-desc">' + esc(pr.summary) + '</p>' : '') + (pr.points.length ? '<ul>' + pr.points.map(li).join('') + '</ul>' : '') +
+            (pr.tags.length ? '<p class="cvp-tags">' + pills(pr.tags) + '</p>' : ''))).join('') + '</section>';
+        if (cv.education.length) main += '<section>' + h('Education') + cv.education.map((e) => { const w = where(e.org); return item(e.title, e.dates, w.org, w.loc, e.note ? '<p class="cvp-desc">' + esc(e.note) + '</p>' : ''); }).join('') + '</section>';
         const side = [];
-        if (cv.skills.length) side.push('<section>' + h('Skills') + '<ul>' + cv.skills.map((s) => '<li>' + esc(s.text) + '</li>').join('') + '</ul></section>');
-        if (cv.certificates.length) side.push('<section>' + h('Certifications &amp; training') + '<ul class="cvp-certs">' + cv.certificates.map((c) => '<li><strong>' + esc(c.title) + '</strong> · ' + esc(c.issuer) + '</li>').join('') + '</ul></section>');
-        if (cv.languages.length) side.push('<section>' + h('Languages') + '<p>' + cv.languages.map(esc).join(' · ') + '</p></section>');
-        if (cv.memberships.length) side.push('<section>' + h('Memberships') + '<ul>' + cv.memberships.map((m) => '<li>' + esc(m) + '</li>').join('') + '</ul></section>');
+        const skill = (s) => {
+            const m = /^([^:]{2,60}):\s*(.+)$/.exec(s.text);
+            return m ? '<li><span class="cvp-skill-h">' + esc(m[1]) + '<span class="cvp-sep">: </span></span>' + pills(m[2].split(/\s*,\s*/).filter(Boolean)) + '</li>'
+                : '<li>' + pills([s.text]) + '</li>';
+        };
+        if (cv.skills.length) side.push('<section class="cvp-skills">' + h('Skills') + '<ul>' + cv.skills.map(skill).join('') + '</ul></section>');
+        if (cv.certificates.length) side.push('<section>' + h('Certifications &amp; training') + '<ul class="cvp-certs">' + cv.certificates.map((c) => '<li><strong>' + esc(c.title) + '</strong><span class="cvp-issuer"> · ' + esc(c.issuer) + '</span></li>').join('') + '</ul></section>');
+        if (cv.languages.length) side.push('<section>' + h('Languages') + '<ul class="cvp-plain">' + cv.languages.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></section>');
+        if (cv.memberships.length) side.push('<section>' + h('Memberships') + '<ul class="cvp-plain">' + cv.memberships.map((m) => '<li>' + esc(m) + '</li>').join('') + '</ul></section>');
         el.paper.classList.toggle('is-compact', state.length !== 2);
         el.paper.classList.toggle('is-ai', !!v);
-        el.paper.innerHTML = html + (side.length ? '<div class="cvp-cols">' + side.join('') + '</div>' : '');
+        TEMPLATES.forEach((t) => el.paper.classList.toggle('tpl-' + t, t === tpl));
+        // Main column first in the page's text, so PDF readers and ATS read profile and experience before the sidebar
+        el.paper.innerHTML = head + '<div class="cvp-body"><div class="cvp-main">' + main + '</div>' + (side.length ? '<aside class="cvp-side">' + side.join('') + '</aside>' : '') + '</div>';
+        app.querySelectorAll('[data-tpl]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tpl === tpl ? 'true' : 'false'));
         fitPaper();
     }
     // Shrink the A4 sheet to fit the column on screen (printing always uses the real size)
@@ -195,13 +215,41 @@
         const mm = paper.offsetWidth / 210, cs = getComputedStyle(paper);
         const last = paper.lastElementChild;
         const content = last ? last.offsetTop + last.offsetHeight - parseFloat(cs.paddingTop) : 0;   // the sheet has a min-height, so measure the text
-        const pages = content / (273 * mm);
+        const pages = paper.querySelector('.cvp-body') ? printedPages(paper, mm, s) : content / (273 * mm);
         label.textContent = (extra || '') + '≈ ' + (Math.ceil(pages * 10) / 10).toFixed(1) + ' page' + (pages > 1.05 ? 's' : '') + ' (A4)';
         label.classList.toggle('is-over', pages > max + 0.02);
         fitSheet.last[paper.id] = pages;
         return pages;
     }
     fitSheet.last = {};
+    /* Pages as Chrome prints them: entries, bullets and the header never split (css/cv-tailor.css), so an entry
+       that doesn't fit moves whole to the next page and leaves a gap. Lays the blocks out page by page the same way.
+       Returns e.g. 2.3 = two full pages and 30 % of a third. In the two-column design each column counts on its own. */
+    const ATOM = '.cvp-head, .cvp-profile, .cvp-item, .cvt-paper h2, .cvp-side li, .cvp-side section > p, .cvp-main section > p';
+    function printedPages(paper, mm, s) {
+        // 273 mm per printed page, less a small margin: Chrome's print layout runs a little taller than the screen
+        const H = 269 * mm, r0 = paper.getBoundingClientRect(), top0 = r0.top + parseFloat(getComputedStyle(paper).paddingTop) * s;
+        const box = (e) => { const r = e.getBoundingClientRect(); return { t: (r.top - top0) / s, b: (r.bottom - top0) / s, h2: e.tagName === 'H2' }; };
+        const atoms = (root) => [...root.querySelectorAll(ATOM)].filter((e) => !e.parentElement.closest('.cvp-profile, .cvp-item, .cvp-side li')).map(box);
+        const head = paper.querySelector('.cvp-head'), main = paper.querySelector('.cvp-main'), side = paper.querySelector('.cvp-side');
+        const lay = (list) => {
+            list.sort((a, b) => a.t - b.t);
+            let off = 0, page = 0, end = 0;
+            for (let i = 0; i < list.length; i++) {
+                const a = list[i], keep = a.h2 && list[i + 1] ? list[i + 1] : null;   // a heading moves with the block after it
+                const tall = (keep ? keep.b : a.b) - a.t;
+                let t = a.t + off;
+                while (t >= (page + 1) * H) page++;
+                if (t + tall > (page + 1) * H && tall <= H) { off += (page + 1) * H - t; t = (page + 1) * H; page++; }
+                end = Math.max(end, a.b + off);
+                if (keep) { end = Math.max(end, keep.b + off); i++; }
+            }
+            return end / H;
+        };
+        const heads = head ? [box(head)] : [];
+        if (paper.classList.contains('tpl-technical') && side) return Math.max(lay(heads.concat(main ? atoms(main) : [])), lay(heads.concat(atoms(side))));
+        return lay(heads.concat(atoms(paper.querySelector('.cvp-body'))));
+    }
     const fitPaper = () => fitSheet(el.stage, el.paper, el.pages, state.length === 2 ? 2 : 1);
     const fitLetter = () => fitSheet(el.letterStage, el.letter, el.letterPages, 1, letter ? letter.words + ' words · ' : '');
     const fitAll = () => { fitPaper(); fitLetter(); };
@@ -354,6 +402,7 @@
         const b = e.target.closest('button');
         if (!b) return;
         if (b.getAttribute('role') === 'tab') { showTab(b.id.replace('cvt-tab-', '')); return; }
+        if (b.dataset.tpl) { state.template = b.dataset.tpl; save(); renderPaper(); say('Template: ' + b.textContent.trim() + '. Same text, so it stays fully ATS-readable.'); return; }
         if (b.dataset.move) {
             const key = b.dataset.move, ids = order(key), i = ids.indexOf(b.dataset.id), j = i + Number(b.dataset.dir);
             if (i < 0 || j < 0 || j >= ids.length) return;
@@ -367,11 +416,15 @@
         if (!act) return;
         const name = () => ['cv', state.company, state.role, new Date().toISOString().slice(0, 10)].filter(Boolean).join('-').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-');
         if (act === 'analyse') { refresh(true); el.match.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-        else if (act === 'fit') { const n = fitToLength(); say(n ? 'Unticked ' + n + ' of the least relevant line(s) so it fits. Tick any of them again in step 3.' : 'It already fits.'); }
+        else if (act === 'fit') {
+            const n = fitToLength(), over = (fitSheet.last[el.paper.id] || 0) > (state.length === 2 ? 2 : 1) + 0.005;
+            say(over ? (n ? 'Unticked ' + n + ' line(s), but it is still over: untick a role or shorten your profile in step 3, or choose 2 pages.' : 'Only your profile, roles and degree are left and it is still over: untick a role in step 3, shorten lines in My CV, or choose 2 pages.')
+                : n ? 'Unticked ' + n + ' of the least relevant line(s) so it fits. Tick any of them again in step 3.' : 'It already fits.');
+        }
         else if (act === 'reset-choices') { state.include = {}; state.order = {}; save(); refresh(false); say('Choices reset to the job\'s ranking.'); }
         else if (act === 'new') {
             if ((state.jd.trim() || Object.keys(state.include).length) && !confirm('Clear this job and start a new one? Saved jobs and your prompt are kept.')) return;
-            state = Object.assign(blank(), { photo: state.photo, email: state.email, focus: state.focus, length: state.length, tab: state.tab, sources: state.sources });
+            state = Object.assign(blank(), { photo: state.photo, email: state.email, focus: state.focus, length: state.length, tab: state.tab, sources: state.sources, template: state.template });
             document.dispatchEvent(new CustomEvent('cvt:job'));
             store.set(KEY.draft, state); fillForm(); refresh(true); el.jd.focus(); say('Cleared. Paste the next job description.');
         } else if (act === 'save-job') {
