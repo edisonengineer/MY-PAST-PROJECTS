@@ -184,7 +184,7 @@
                 '.bar{max-width:800px;margin:16px auto 0;display:flex;gap:10px;justify-content:center}.bar button{font:600 14px inherit;padding:12px 22px;border-radius:999px;border:0;background:#ffb627;color:#0e1a3a;cursor:pointer}.bar button+button{background:#fff}' +
                 '@media print{body{background:#fff}.sheet{box-shadow:none;margin:0;border-radius:0;max-width:none}.bar{display:none}}' +
                 '</style></head><body>' +
-                '<div class="bar"><button onclick="print()">Save as PDF / Print</button><button onclick="close()">Close</button></div>' +
+                '<div class="bar"><button type="button" data-act="print">Save as PDF / Print</button><button type="button" data-act="close">Close</button></div>' +
                 '<div class="sheet"><header><div class="brand"><span class="mark">EO</span><div><b>Nexus CAD Studio</b><small>Edison Ochieng · Nairobi, Kenya</small></div></div>' +
                 '<div><h1>Quote <em>estimate</em></h1><p class="ref">Ref. ' + ref + '</p></div></header><main>' +
                 '<dl class="meta">' + (name ? '<div><dt>Prepared for</dt><dd>' + esc(name) + '</dd></div>' : '') +
@@ -197,7 +197,7 @@
                     '<li>A deposit may be needed before work starts on larger projects.</li></ul></div>' +
                 (pay.mpesaTill ? '<div class="pay">Pay by M-Pesa: <strong>Buy Goods Till</strong> <b>' + esc(pay.mpesaTill) + '</b> (' + esc(pay.mpesaName || 'Edison Ochieng') + ')</div>' : '') +
                 '</main><footer><div><b>WhatsApp</b><br>+' + esc(WHATSAPP).replace(/^(\d{3})(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3 $4') + '</div><div><b>Website</b><br>' + esc(location.host + location.pathname.replace(/index\.html$/, '')) + '</div><div><b>Next step</b><br>Send this quote request from the website or on WhatsApp</div></footer></div>' +
-                '<script>window.addEventListener("load",function(){setTimeout(function(){print()},400)})<\/script></body></html>';
+                '</body></html>';
         }
 
         $('#cart-pdf').addEventListener('click', () => {
@@ -207,6 +207,9 @@
                 w.document.open();
                 w.document.write(html);
                 w.document.close();
+                // Buttons wired from here: the quote window can't run its own scripts (the site's security policy)
+                w.document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => (b.dataset.act === 'close' ? w.close() : w.print())));
+                setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* closed already */ } }, 400);
             } else {
                 const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
                 const a = document.createElement('a');

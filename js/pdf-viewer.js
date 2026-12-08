@@ -4,6 +4,8 @@
    ========================================================================= */
 (function () {
     'use strict';
+    // Libraries hosted with the site (js/vendor/), found next to this file
+    const VENDOR = ((document.currentScript && document.currentScript.src) || '').replace(/[^/]*$/, '') + 'vendor/';
 
     /* ---------- EDIT THIS LIST TO ADD YOUR PDFs ----------
        file:  path to the PDF inside your repo (case-sensitive, no spaces)
@@ -25,8 +27,8 @@
     /* How much of the available screen the book fills: 0.8 = 80%. Change to taste (0.6 smaller, 0.95 bigger). */
     const FIT = 0.8;
 
-    const WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    const LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js'];
+    const WORKER = VENDOR + 'pdf.worker-3.11.174.min.js';
+    const LIBS = [VENDOR + 'pdf-3.11.174.min.js', VENDOR + 'page-flip-2.0.7.browser.js'];
     // The PDF libraries (~120 KB) are only downloaded when a PDF is actually needed
     let libs = null;
     function loadLibs() {
@@ -85,7 +87,7 @@
                 el.appendChild(img);
             } else {
                 await loadLibs();
-                const doc = await pdfjsLib.getDocument(item.file).promise;
+                const doc = await pdfjsLib.getDocument({ url: item.file, isEvalSupported: false }).promise;
                 const page = await doc.getPage(1);
                 const base = page.getViewport({ scale: 1 });
                 const vp = page.getViewport({ scale: 520 / base.width });
@@ -133,7 +135,7 @@
         document.body.style.overflow = 'hidden';
         setLoading(true, 'Loading...');
         try {
-            const task = pdfjsLib.getDocument(item.file);
+            const task = pdfjsLib.getDocument({ url: item.file, isEvalSupported: false });
             task.onProgress = (p) => {
                 if (my === token && p.total) setLoading(true, 'Loading ' + Math.min(100, Math.round((p.loaded / p.total) * 100)) + '%');
             };

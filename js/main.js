@@ -126,7 +126,7 @@
                         '<span class="pc-cover-icon">' + icon(p.icon || 'cube') + '</span>' +
                         '<span class="pc-cover-title">' + esc(p.title) + '</span>' +
                     '</div>' +
-                    (p.cover ? '<img src="' + esc(p.cover) + '" alt="' + esc(p.title) + '" loading="lazy" decoding="async" oncontextmenu="return false;">' : '') +
+                    (p.cover ? '<img src="' + esc(p.cover) + '" alt="' + esc(p.title) + '" loading="lazy" decoding="async" data-no-menu>' : '') +
                     '<span class="pc-badge">' + esc(label[p.category] || p.category) + '</span>' +
                     (p.model ? '<span class="pc-3d" title="Interactive 3D model">' + icon('cube') + ' 3D</span>' : '') +
                     '<span class="pc-view">View project ' + icon('arrow') + '</span>' +
@@ -295,7 +295,7 @@
             viewerLib = new Promise((resolve, reject) => {
                 const s = document.createElement('script');
                 s.type = 'module';
-                s.src = CONFIG.modelViewerSrc || 'https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js';
+                s.src = CONFIG.modelViewerSrc || 'js/vendor/model-viewer-3.5.0.min.js';
                 s.onload = () => customElements.whenDefined('model-viewer').then(resolve);
                 s.onerror = () => { viewerLib = null; reject(new Error('3D viewer failed to load')); };
                 document.head.appendChild(s);
@@ -402,7 +402,7 @@
             }
             pm.media.className = 'pm-media has-images';
             pm.media.innerHTML =
-                '<button class="pm-main" aria-label="View images full screen"><img src="' + esc(imgs[0]) + '" alt="' + esc(p.title) + '" oncontextmenu="return false;"><span class="pm-zoom">' + icon('image') + ' ' + imgs.length + (imgs.length > 1 ? ' images' : ' image') + '</span></button>' +
+                '<button class="pm-main" aria-label="View images full screen"><img src="' + esc(imgs[0]) + '" alt="' + esc(p.title) + '" data-no-menu><span class="pm-zoom">' + icon('image') + ' ' + imgs.length + (imgs.length > 1 ? ' images' : ' image') + '</span></button>' +
                 (imgs.length > 1 ? '<div class="pm-thumbs">' + imgs.map((src, i) =>
                     '<button class="pm-thumb' + (i === 0 ? ' is-active' : '') + '" data-i="' + i + '" aria-label="Image ' + (i + 1) + '"><img src="' + esc(src) + '" alt="" loading="lazy"></button>').join('') + '</div>' : '');
             let current = 0;

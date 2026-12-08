@@ -151,7 +151,7 @@
         const mail = mailOf(p);
         const contact = [esc(p.location), esc(p.phone), state.email !== false && mail ? esc(mail) : '', p.linkedin ? '<a href="' + esc(p.linkedin) + '">' + esc(short(p.linkedin)) + '</a>' : '', p.website ? '<a href="' + esc(p.website) + '">' + esc(short(p.website)) + '</a>' : ''].filter(Boolean).join('<span aria-hidden="true"> · </span>');
         const h = (t) => '<h2>' + t + '</h2>';
-        let html = '<header class="cvp-head">' + (state.photo && OPTS.photo ? '<img class="cvp-photo" src="' + esc(OPTS.photo) + '" alt="" onerror="this.remove()">' : '') +
+        let html = '<header class="cvp-head">' + (state.photo && OPTS.photo ? '<img class="cvp-photo" src="' + esc(OPTS.photo) + '" alt="" data-remove-on-error>' : '') +
             '<div><h1>' + esc(p.name) + '</h1><p class="cvp-title">' + esc(p.title) + '</p><p class="cvp-contact">' + contact + '</p></div></header>';
         if (cv.summary) html += '<section>' + h('Profile') + '<p>' + esc(cv.summary.text) + '</p>' + (cv.keySkills.length ? '<p class="cvp-key"><strong>Relevant skills:</strong> ' + cv.keySkills.map(esc).join(' · ') + '</p>' : '') + '</section>';
         else if (cv.keySkills.length) html += '<section><p class="cvp-key"><strong>Relevant skills:</strong> ' + cv.keySkills.map(esc).join(' · ') + '</p></section>';

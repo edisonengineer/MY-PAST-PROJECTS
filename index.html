@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://api.web3forms.com https://feeds.behold.so https://*.goatcounter.com https://www.gstatic.com; frame-src https://www.youtube-nocookie.com https://calendar.google.com https://calendly.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Nexus CAD Studio | CAD Design, FEA Simulation &amp; CAD Training in Nairobi</title>
     <meta name="description" content="3D CAD models, manufacturing drawings, FEA simulation and CAD training (SolidWorks, AutoCAD, Inventor, Fusion 360) from Nexus CAD Studio in Nairobi, Kenya. Get a clear quote within a day.">
@@ -44,15 +45,7 @@
     <link rel="preload" href="fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
 
     <link rel="stylesheet" href="css/style.css?v=46">
-    <script>
-        document.documentElement.classList.add('js');
-        (function () {
-            var t = null;
-            try { t = localStorage.getItem('theme'); } catch (e) {}
-            if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme', t);
-        })();
-    </script>
+    <script src="js/boot.js?v=1"></script>
 
     <!-- Google Search Console: paste your verification tag on the next line (see images/README.md) -->
 
@@ -346,7 +339,7 @@
                     <article class="profile-card">
                         <div class="avatar">
                             <!-- Add your photo at images/profile/edison.jpg and it appears here automatically -->
-                            <img src="images/profile/edison.jpg?v=2" alt="Portrait of Edison Ochieng" width="240" height="240" onerror="this.remove()">
+                            <img src="images/profile/edison.jpg?v=2" alt="Portrait of Edison Ochieng" width="240" height="240" data-remove-on-error>
                             <span class="avatar-initials" aria-hidden="true">EO</span>
                         </div>
                         <h2 class="profile-name">Edison Ochieng</h2>
@@ -783,7 +776,7 @@
                 </header>
 
                 <div class="est-wrap" data-reveal>
-                    <form class="est-form" id="est-form" onsubmit="return false">
+                    <form class="est-form" id="est-form" data-no-submit>
                         <div class="q">
                             <p class="q-label">Type of work</p>
                             <div class="opts" id="est-cats"></div>
@@ -1916,7 +1909,7 @@
             <button class="lb-btn" id="lightbox-close" aria-label="Close"><svg><use href="#i-close"/></svg></button>
         </div>
         <button class="lb-btn lb-nav prev" id="lightbox-prev" aria-label="Previous image"><svg viewBox="0 0 24 24"><path d="M15 18 9 12l6-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <figure class="lightbox-stage"><img id="lightbox-img" src="" alt="" decoding="async" oncontextmenu="return false;"></figure>
+        <figure class="lightbox-stage"><img id="lightbox-img" src="" alt="" decoding="async" data-no-menu></figure>
         <button class="lb-btn lb-nav next" id="lightbox-next" aria-label="Next image"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
 

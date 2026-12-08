@@ -16,8 +16,10 @@
 (function (root) {
     'use strict';
 
-    const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';            // same copy as js/pdf-viewer.js
-    const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    // Libraries hosted with the site (js/vendor/), found next to this file; same copy as js/pdf-viewer.js
+    const VENDOR = ((typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '').replace(/[^/]*$/, '') + 'vendor/';
+    const PDFJS = VENDOR + 'pdf-3.11.174.min.js';
+    const PDFJS_WORKER = VENDOR + 'pdf.worker-3.11.174.min.js';
     const MAX_BYTES = 10 * 1024 * 1024;
 
     /* ---------------- Word (.docx): a zip with word/document.xml inside ---------------- */

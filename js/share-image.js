@@ -7,7 +7,7 @@
    ========================================================================= */
 (function () {
     'use strict';
-    const D = window.SHARE_DATA;
+    const D = window.SHARE_DATA || (function () { try { return JSON.parse(document.getElementById('share-data').textContent); } catch (e) { return null; } })();
     if (!D) return;
     const $ = (s) => document.querySelector(s);
     const canvas = $('#share-canvas'), ctx = canvas.getContext('2d');
