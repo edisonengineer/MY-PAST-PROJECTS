@@ -96,7 +96,7 @@ window.SITE_CONFIG = {
     // (worker/README.md shows how to get it). Empty = the card says "coming soon".
     // Packs are only what the page shows: the real prices are CVAI_PACKS in tools/google-sheet-script.gs.
     cvAi: {
-        api: '',
+        api: 'https://nexus-cv-ai.edisonochieng24.workers.dev/tailor',
         packs: [{ id: 'cv1', price: 100, credits: 1 }, { id: 'cv10', price: 500, credits: 10 }]
     },
 
