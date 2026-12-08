@@ -3,6 +3,9 @@ name = "nexus-cv-ai"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
+# Serve at https://nexus-cv-ai.<subdomain>.workers.dev; no per-version preview addresses
+workers_dev = true
+preview_urls = false
 
 [vars]
 # The Google Sheet web app (the same URL as reviewsApi in js/config.js)
