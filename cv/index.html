@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://api.web3forms.com https://feeds.behold.so https://*.goatcounter.com https://www.gstatic.com; frame-src https://www.youtube-nocookie.com https://calendar.google.com https://calendly.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CV | Edison Ochieng</title>
     <meta name="description" content="Edison Ochieng, Mechanical Design Engineer &amp; Graphic Designer. Mechanical Engineering graduate from the University of Nairobi with hands-on CAD experience in SolidWorks, Autodesk…">
@@ -37,15 +38,7 @@
     <link rel="preload" href="../fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="../fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../css/style.css?v=46">
-    <script>
-        document.documentElement.classList.add('js');
-        (function () {
-            var t = null;
-            try { t = localStorage.getItem('theme'); } catch (e) {}
-            if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme', t);
-        })();
-    </script>
+    <script src="../js/boot.js?v=1"></script>
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -151,7 +144,7 @@
     <main id="main">
         <section class="page-hero theme-blue cv-hero">
             <div class="container cv-hero-inner">
-                <img class="cv-photo" src="../images/profile/edison.jpg?v=2" alt="Portrait of Edison Ochieng" width="160" height="160" onerror="this.remove()">
+                <img class="cv-photo" src="../images/profile/edison.jpg?v=2" alt="Portrait of Edison Ochieng" width="160" height="160" data-remove-on-error>
                 <div>
                     <nav class="crumbs" aria-label="Breadcrumb">
                         <a href="../index.html">Home</a><span aria-hidden="true">/</span><span aria-current="page">CV</span>
@@ -162,7 +155,7 @@
                     <div class="page-actions cv-actions">
                         <a class="btn btn-sun" href="../pdfs/edison-ochieng-cv.pdf" download><svg aria-hidden="true"><use href="#i-doc"/></svg> Download CV (PDF)</a>
                         <a class="btn btn-outline-light" href="../pdfs/edison-ochieng-portfolio.pdf" download data-if-exists hidden><svg aria-hidden="true"><use href="#i-image"/></svg> Portfolio (PDF)</a>
-                        <button type="button" class="btn btn-outline-light" onclick="window.print()">Print</button>
+                        <button type="button" class="btn btn-outline-light" data-print>Print</button>
                     </div>
                 </div>
             </div>

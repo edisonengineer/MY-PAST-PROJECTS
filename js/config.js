@@ -92,5 +92,6 @@ window.SITE_CONFIG = {
         owner: ['edisonochieng24', 'gmail.com']
     },
 
-    modelViewerSrc: 'https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js'
+    // 3D viewer library, hosted with the site (path from the site's top folder; see js/vendor/README.md)
+    modelViewerSrc: 'js/vendor/model-viewer-3.5.0.min.js'
 };

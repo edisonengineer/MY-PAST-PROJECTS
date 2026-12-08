@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://api.web3forms.com https://feeds.behold.so https://*.goatcounter.com https://www.gstatic.com; frame-src https://www.youtube-nocookie.com https://calendar.google.com https://calendly.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Emergency Hygiene Station | Edison Ochieng</title>
     <meta name="description" content="A compact, rapidly deployable hygiene station for communities displaced by natural disasters, designed for the Autodesk Designathon 2026 brief: a place to…">
@@ -37,15 +38,7 @@
     <link rel="preload" href="../fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="../fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../css/style.css?v=46">
-    <script>
-        document.documentElement.classList.add('js');
-        (function () {
-            var t = null;
-            try { t = localStorage.getItem('theme'); } catch (e) {}
-            if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme', t);
-        })();
-    </script>
+    <script src="../js/boot.js?v=1"></script>
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -202,7 +195,7 @@
                     </ul>
 
                     <div class="pm-actions">
-                        <button type="button" class="btn btn-sun" data-model="../models/designathon-2026-hygiene-station.glb" data-viewer="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js" hidden><svg aria-hidden="true"><use href="#i-cube"/></svg> View in 3D</button>
+                        <button type="button" class="btn btn-sun" data-model="../models/designathon-2026-hygiene-station.glb" data-viewer="../js/vendor/model-viewer-3.5.0.min.js" hidden><svg aria-hidden="true"><use href="#i-cube"/></svg> View in 3D</button>
                         
                         
                         <a class="btn btn-green" href="https://wa.me/254708639473?text=Hi%20Edison%2C%20I%20saw%20your%20%22Emergency%20Hygiene%20Station%22%20project%20on%20your%20portfolio%20and%20would%20like%20to%20discuss%20a%20similar%20project." target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-whatsapp"/></svg> Discuss a similar project</a>

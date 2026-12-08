@@ -66,6 +66,11 @@ function loadPosts() {
 const fmtDate = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 /* ---------- Newsletter sign-up (sub-pages) ---------- */
+// Security policy for every page: which outside sites a page may load code, frames and data from.
+// Blocks injected scripts (no inline <script> or onclick="" allowed: see js/boot.js). Add a site here
+// before using it in a page, or the browser will refuse it. Hand-written pages (index.html, cv/, ...) carry
+// the same line, which this script keeps in step with CSP each time it runs.
+const CSP = "default-src 'self'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://api.web3forms.com https://feeds.behold.so https://*.goatcounter.com https://www.gstatic.com; frame-src https://www.youtube-nocookie.com https://calendar.google.com https://calendly.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
 const CFG = (() => { const c = { window: {} }; vm.runInNewContext(read('js/config.js'), c); return c.window.SITE_CONFIG; })();
 
 function newsletter() {
@@ -195,6 +200,7 @@ function cheatSheetPage() {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="${CSP}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SolidWorks CSWP quick-reference cheat sheet | Nexus CAD Studio</title>
     <meta name="description" content="The formulas, settings and habits that matter in the CSWP exam, on two printable pages.">
@@ -203,12 +209,13 @@ function cheatSheetPage() {
     <link rel="icon" href="../favicon.ico" sizes="any">
     <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="../css/cheat-sheet.css?v=1">
+    <script src="../js/boot.js?v=1"></script>
 </head>
 <body>
     <div class="cs-bar">
         <a href="../exams/index.html">← SolidWorks exam practice</a>
         <span>
-            <button type="button" onclick="window.print()">Print</button>
+            <button type="button" data-print>Print</button>
             <a class="cs-btn" href="../${LEAD.pdf}" download>Download PDF</a>
         </span>
     </div>
@@ -268,6 +275,7 @@ function head({ title, description, url, image, type, jsonld, article }) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="${CSP}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${esc(title)}</title>
     <meta name="description" content="${esc(description)}">
@@ -303,15 +311,7 @@ function head({ title, description, url, image, type, jsonld, article }) {
     <link rel="preload" href="../fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="../fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../${CSS_V}">
-    <script>
-        document.documentElement.classList.add('js');
-        (function () {
-            var t = null;
-            try { t = localStorage.getItem('theme'); } catch (e) {}
-            if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme', t);
-        })();
-    </script>
+    <script src="../js/boot.js?v=1"></script>
     <script type="application/ld+json">
 ${JSON.stringify(jsonld, null, 4).replace(/^/gm, '    ')}
     </script>
@@ -547,7 +547,7 @@ ${(p.tags || []).map((t) => `                        <li class="chip">${esc(t)}<
                     </ul>
 
                     <div class="pm-actions">
-                        ${has(p.model) ? `<button type="button" class="btn btn-sun" data-model="../${esc(p.model)}" data-viewer="${esc(CFG.modelViewerSrc || '')}" hidden>${icon('cube')} View in 3D</button>` : ''}
+                        ${has(p.model) ? `<button type="button" class="btn btn-sun" data-model="../${esc(p.model)}" data-viewer="${esc(/^https?:/.test(CFG.modelViewerSrc || '') ? CFG.modelViewerSrc : '../' + (CFG.modelViewerSrc || 'js/vendor/model-viewer-3.5.0.min.js'))}" hidden>${icon('cube')} View in 3D</button>` : ''}
                         ${has(p.pdf) ? `<a class="btn btn-navy" href="../${esc(p.pdf)}" target="_blank" rel="noopener" data-if-exists hidden>${icon('doc')} Read report</a>` : ''}
                         ${p.story && p.story.link && !(p.story.brief || p.story.approach || p.story.result) ? `<a class="btn btn-navy" href="../${esc(p.story.link.href)}">${icon('doc')} ${esc(p.story.link.label)}</a>` : ''}
                         <a class="btn btn-green" href="https://wa.me/${WHATSAPP}?text=${msg}" target="_blank" rel="noopener">${icon('whatsapp')} Discuss a similar project</a>
@@ -1393,7 +1393,7 @@ function cvPage({ cv, certs }) {
     <main id="main">
         <section class="page-hero theme-blue cv-hero">
             <div class="container cv-hero-inner">
-                <img class="cv-photo" src="../images/profile/edison.jpg?v=2" alt="Portrait of ${esc(cv.name)}" width="160" height="160" onerror="this.remove()">
+                <img class="cv-photo" src="../images/profile/edison.jpg?v=2" alt="Portrait of ${esc(cv.name)}" width="160" height="160" data-remove-on-error>
                 <div>
                     <nav class="crumbs" aria-label="Breadcrumb">
                         <a href="../index.html">Home</a><span aria-hidden="true">/</span><span aria-current="page">CV</span>
@@ -1404,7 +1404,7 @@ function cvPage({ cv, certs }) {
                     <div class="page-actions cv-actions">
                         <a class="btn btn-sun" href="../pdfs/edison-ochieng-cv.pdf" download>${icon('doc')} Download CV (PDF)</a>
                         <a class="btn btn-outline-light" href="../pdfs/edison-ochieng-portfolio.pdf" download data-if-exists hidden>${icon('image')} Portfolio (PDF)</a>
-                        <button type="button" class="btn btn-outline-light" onclick="window.print()">Print</button>
+                        <button type="button" class="btn btn-outline-light" data-print>Print</button>
                     </div>
                 </div>
             </div>
@@ -1952,7 +1952,7 @@ function sharePage(T, campaign) {
             </div>
         </section>
     </main>
-    <script>window.SHARE_DATA = ${JSON.stringify(data).replace(/</g, '\\u003c')};</script>
+    <script type="application/json" id="share-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
 ` + footer('    <script defer src="../js/share-image.js?v=3"></script>\n');
 }
 
@@ -2402,6 +2402,16 @@ function wantedTranslations() {
     const sw = read('sw.js'), next = sw.replace(/\/\* PRECACHE:START \*\/[\s\S]*?\/\* PRECACHE:END \*\//, block);
     if (next !== sw) write('sw.js', next);
 }
+// Hand-written pages: keep their security policy line the same as CSP above
+(function syncCsp(dir) {
+    for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+        const rel = dir ? dir + '/' + e.name : e.name;
+        if (e.isDirectory()) { if (!/^(\.|node_modules$|content$)/.test(e.name)) syncCsp(rel); continue; }
+        if (!/\.html$/.test(e.name)) continue;
+        const html = read(rel), next = html.replace(/(<meta http-equiv="Content-Security-Policy" content=")[^"]*(")/, '$1' + CSP + '$2');
+        if (next !== html) write(rel, next);
+    }
+})('');
 const wanted = JSON.stringify(wantedTranslations(), null, 1) + '\n';
 if (!fs.existsSync(path.join(ROOT, 'js/i18n-wanted.json')) || read('js/i18n-wanted.json') !== wanted) write('js/i18n-wanted.json', wanted);
 console.log('Done: ' + projects.length + ' projects, ' + posts.length + ' articles.');

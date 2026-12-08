@@ -157,7 +157,10 @@ function sheet_() {
   return sh;
 }
 
-const clean_ = (v, max) => String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+// Text a visitor typed must never run as a sheet formula (e.g. =IMPORTXML(...) could send your data elsewhere):
+// a leading ' makes the sheet keep it as plain text. Plain numbers and phone numbers (+254...) are left alone.
+const noFormula_ = (s) => /^[=+\-@]/.test(s) && !/^[+-]?[\d\s().,-]*$/.test(s) ? "'" + s : s;
+const clean_ = (v, max) => noFormula_(String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max));
 
 function doPost(e) {
   const p = (e && e.parameter) || {};
@@ -190,7 +193,9 @@ function doPost(e) {
     const sh = sheet_();
     const last = sh.getLastRow();
     if (last > 1 && sh.getRange(last, 6).getValue() === text) return out_({ ok: true });   // double click
-    sh.appendRow([new Date(), name, clean_(p.role, 120), clean_(p.service, 60), rating, text, clean_(p.project, 120), 'live']);
+    // Settings "Publish new reviews straight away: No" = new reviews wait as Hidden until you change their Status to live
+    const status = /^no$/i.test(setting_('Publish new reviews straight away')) ? 'Hidden' : 'live';
+    sh.appendRow([new Date(), name, clean_(p.role, 120), clean_(p.service, 60), rating, text, clean_(p.project, 120), status]);
   } finally {
     lock.releaseLock();
   }
@@ -244,7 +249,7 @@ function subs_() {
   return sh;
 }
 
-const cleanLong_ = (v, max) => String(v || '').replace(/[\u0000-\u0008\u000b-\u001f<>]/g, ' ').trim().slice(0, max);
+const cleanLong_ = (v, max) => noFormula_(String(v || '').replace(/[\u0000-\u0008\u000b-\u001f<>]/g, ' ').trim().slice(0, max));
 
 // Instant Gmail alert to you (the sheet's owner) for a new request from the website.
 // fields: [[label, value], ...]. Reply goes straight to the client; buttons for WhatsApp and the sheet.
@@ -1526,7 +1531,7 @@ function dashboard_() {
 function refreshDashboard() {
   const sh = dashboard_(), tz = 'Africa/Nairobi', now = new Date();
   const month0 = new Date(now.getFullYear(), now.getMonth(), 1), year0 = new Date(now.getFullYear(), 0, 1), soon = new Date(now.getTime() + 1000);
-  const m = money_(month0, soon), y = money_(year0, soon);
+  const m = periodMoney_(month0, soon), y = periodMoney_(year0, soon);
   const projects = projects_().getDataRange().getValues().slice(1).filter((r) => r[0] && !/^DEMO/i.test(String(r[0])));
   const active = projects.filter((r) => !/^delivered$/i.test(String(r[3]).trim()));
   const invRows = invoices_().getDataRange().getValues().slice(1);
@@ -1565,7 +1570,7 @@ function refreshDashboard() {
   const months = [['Month', 'Income', 'Expenses', 'Profit']];
   for (let k = 11; k >= 0; k--) {
     const a = new Date(now.getFullYear(), now.getMonth() - k, 1), b = new Date(now.getFullYear(), now.getMonth() - k + 1, 1);
-    const x = money_(a, b);
+    const x = periodMoney_(a, b);
     months.push([Utilities.formatDate(a, tz, 'MMM yy'), x.income, x.expenses, x.income - x.expenses]);
   }
   sh.getRange(4, 4, 13, 4).setValues(months);
@@ -2025,7 +2030,7 @@ function serviceOf_(ref) {
 }
 
 // Income (receipts sent) and expenses between two dates
-function money_(from, to) {
+function periodMoney_(from, to) {
   const inRange = (d) => d instanceof Date && d >= from && d < to;
   const receipts = invoices_().getDataRange().getValues().slice(1).filter((r) => String(r[1]).trim() === 'Receipt' && String(r[10]).trim() === 'Sent' && inRange(r[2]));
   const byService = {};
@@ -2042,8 +2047,8 @@ function money_(from, to) {
 function moneyEmail_(title, from, to) {
   const me = Session.getEffectiveUser().getEmail();
   if (!me) return;
-  const m = money_(from, to), profit = m.income - m.expenses;
-  const y = money_(new Date(from.getFullYear(), 0, 1), to);
+  const m = periodMoney_(from, to), profit = m.income - m.expenses;
+  const y = periodMoney_(new Date(from.getFullYear(), 0, 1), to);
   const rows = (obj) => Object.keys(obj).sort((a, b) => obj[b] - obj[a]).map((k) => '<tr><td style="padding:5px 0">' + html_(k) + '</td><td style="padding:5px 0;text-align:right">' + kes_(obj[k]) + '</td></tr>').join('') || '<tr><td style="color:#777;padding:5px 0">None</td><td></td></tr>';
   const stat = (n, label, color) => '<td style="padding:12px;background:#f6f1e7;border-radius:12px;text-align:center"><div style="font-size:20px;font-weight:bold' + (color ? ';color:' + color : '') + '">' + n + '</div><div style="font-size:11px;color:#666">' + label + '</div></td>';
   const html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#0e1a3a">' +
@@ -2379,7 +2384,7 @@ function weeklySummary() {
     section('Unpaid invoices', unpaid.map((r) => '<b>' + html_(r[0]) + '</b> · ' + html_(r[4]) + ' · ' + kes_(num_(r[7]) - num_(r[8])) + ' · sent ' + fmt(r[2]) + (r[13] ? ' <span style="color:#777">(' + html_(r[13]) + ')</span>' : '')), 'No unpaid invoices.') +
     section('New reviews', reviews.map((r) => '★'.repeat(Math.min(5, Number(r[4]) || 5)) + ' <b>' + html_(r[1]) + '</b>: “' + html_(String(r[5]).slice(0, 140)) + (String(r[5]).length > 140 ? '…' : '') + '”'), 'No new reviews this week.') +
     '<p style="margin-top:22px">Subscribers: <b>' + subsAll.length + '</b> (' + subsNew.length + ' new this week)</p>' +
-    (function () { const y = money_(new Date(now.getFullYear(), 0, 1), now); return '<p>This year so far: income <b>' + kes_(y.income) + '</b> · expenses <b>' + kes_(y.expenses) + '</b> · profit <b style="color:' + (y.income - y.expenses >= 0 ? '#137a49' : '#b23a22') + '">' + kes_(y.income - y.expenses) + '</b></p>'; })() +
+    (function () { const y = periodMoney_(new Date(now.getFullYear(), 0, 1), now); return '<p>This year so far: income <b>' + kes_(y.income) + '</b> · expenses <b>' + kes_(y.expenses) + '</b> · profit <b style="color:' + (y.income - y.expenses >= 0 ? '#137a49' : '#b23a22') + '">' + kes_(y.income - y.expenses) + '</b></p>'; })() +
     '<p style="margin-top:22px"><a href="' + SpreadsheetApp.getActiveSpreadsheet().getUrl() + '" style="background:#0e1a3a;color:#fff;padding:11px 18px;border-radius:99px;text-decoration:none;font-weight:bold">Open your sheet</a></p>' +
     '<p style="font-size:11px;color:#888;margin-top:20px">Turn this email off in the Settings tab (Monday summary email: No).</p></div>';
   MailApp.sendEmail({ to: me, subject: 'Your week: ' + newBriefs.length + ' new brief' + (newBriefs.length === 1 ? '' : 's') + ', ' + projects.length + ' active project' + (projects.length === 1 ? '' : 's'), htmlBody: html, name: 'Nexus CAD Studio website' });
@@ -2402,6 +2407,7 @@ const SROWS = [
   ['Email me new accounts', 'Yes', 'Yes = you get an email in Gmail when someone creates an account on the website. No = they are only added to the Accounts tab'],
   ['Email me new subscribers', 'Yes', 'Yes = you get an email in Gmail for each new subscriber (newsletter, syllabus downloads, free downloads). No = they are only added to the Subscribers tab'],
   ['Email me new training seat requests', 'Yes', 'Yes = you get an email in Gmail each time someone reserves a training seat'],
+  ['Publish new reviews straight away', 'Yes', 'Yes = reviews visitors send appear on the website at once. No = they arrive as Hidden in the Reviews tab; change Status to live to publish one'],
   ['Monday summary email', 'Yes', 'Yes = every Monday morning you get an email summary of briefs, projects, balances, reviews and subscribers'],
   ['Email new articles to subscribers', 'Yes', 'Yes = each new article is emailed to the Subscribers tab once it is live on the website'],
   ['Payment reminders', 'Yes', 'Yes = unpaid invoices get a polite reminder email after 7 and 14 days (stops once you send a receipt)'],
@@ -2586,7 +2592,8 @@ function mail_(to, subject, name, message, stageLabel, progress, note, ref) {
     body: message.replace(/<[^>]+>/g, '') + (note ? ' Note: ' + note : '') + ' Track it here: ' + link + ' (reference ' + ref + ')' });
 }
 
-const validEmail_ = (t) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(t || '').trim());
+// No quotes, brackets or a leading = + - @: such an "address" could run as a formula in the sheet
+const validEmail_ = (t) => /^[^@\s"'()=+\-][^@\s"'()]*@[^@\s"'()]+\.[^@\s"'()]+$/.test(String(t || '').trim());
 
 // Runs on every edit (installed by setup): client emails + moving accepted briefs
 function notifyClient(e) {

@@ -104,6 +104,8 @@
    ========================================================================= */
 (function () {
     'use strict';
+    // Libraries hosted with the site (js/vendor/), found next to this file
+    const VENDOR = ((document.currentScript && document.currentScript.src) || '').replace(/[^/]*$/, '') + 'vendor/';
 
     const $ = (sel, root = document) => root.querySelector(sel);
     const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -212,7 +214,7 @@
             const ready = customElements.get('model-viewer') ? Promise.resolve() : new Promise((resolve, reject) => {
                 const s = document.createElement('script');
                 s.type = 'module';
-                s.src = btn.dataset.viewer || 'https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js';
+                s.src = btn.dataset.viewer || VENDOR + 'model-viewer-3.5.0.min.js';
                 s.onload = () => customElements.whenDefined('model-viewer').then(resolve);
                 s.onerror = reject;
                 document.head.appendChild(s);
