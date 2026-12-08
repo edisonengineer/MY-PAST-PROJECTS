@@ -157,7 +157,10 @@ function sheet_() {
   return sh;
 }
 
-const clean_ = (v, max) => String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+// Text a visitor typed must never run as a sheet formula (e.g. =IMPORTXML(...) could send your data elsewhere):
+// a leading ' makes the sheet keep it as plain text. Plain numbers and phone numbers (+254...) are left alone.
+const noFormula_ = (s) => /^[=+\-@]/.test(s) && !/^[+-]?[\d\s().,-]*$/.test(s) ? "'" + s : s;
+const clean_ = (v, max) => noFormula_(String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max));
 
 function doPost(e) {
   const p = (e && e.parameter) || {};
@@ -190,7 +193,9 @@ function doPost(e) {
     const sh = sheet_();
     const last = sh.getLastRow();
     if (last > 1 && sh.getRange(last, 6).getValue() === text) return out_({ ok: true });   // double click
-    sh.appendRow([new Date(), name, clean_(p.role, 120), clean_(p.service, 60), rating, text, clean_(p.project, 120), 'live']);
+    // Settings "Publish new reviews straight away: No" = new reviews wait as Hidden until you change their Status to live
+    const status = /^no$/i.test(setting_('Publish new reviews straight away')) ? 'Hidden' : 'live';
+    sh.appendRow([new Date(), name, clean_(p.role, 120), clean_(p.service, 60), rating, text, clean_(p.project, 120), status]);
   } finally {
     lock.releaseLock();
   }
@@ -244,7 +249,7 @@ function subs_() {
   return sh;
 }
 
-const cleanLong_ = (v, max) => String(v || '').replace(/[\u0000-\u0008\u000b-\u001f<>]/g, ' ').trim().slice(0, max);
+const cleanLong_ = (v, max) => noFormula_(String(v || '').replace(/[\u0000-\u0008\u000b-\u001f<>]/g, ' ').trim().slice(0, max));
 
 // Instant Gmail alert to you (the sheet's owner) for a new request from the website.
 // fields: [[label, value], ...]. Reply goes straight to the client; buttons for WhatsApp and the sheet.
@@ -2402,6 +2407,7 @@ const SROWS = [
   ['Email me new accounts', 'Yes', 'Yes = you get an email in Gmail when someone creates an account on the website. No = they are only added to the Accounts tab'],
   ['Email me new subscribers', 'Yes', 'Yes = you get an email in Gmail for each new subscriber (newsletter, syllabus downloads, free downloads). No = they are only added to the Subscribers tab'],
   ['Email me new training seat requests', 'Yes', 'Yes = you get an email in Gmail each time someone reserves a training seat'],
+  ['Publish new reviews straight away', 'Yes', 'Yes = reviews visitors send appear on the website at once. No = they arrive as Hidden in the Reviews tab; change Status to live to publish one'],
   ['Monday summary email', 'Yes', 'Yes = every Monday morning you get an email summary of briefs, projects, balances, reviews and subscribers'],
   ['Email new articles to subscribers', 'Yes', 'Yes = each new article is emailed to the Subscribers tab once it is live on the website'],
   ['Payment reminders', 'Yes', 'Yes = unpaid invoices get a polite reminder email after 7 and 14 days (stops once you send a receipt)'],
@@ -2586,7 +2592,8 @@ function mail_(to, subject, name, message, stageLabel, progress, note, ref) {
     body: message.replace(/<[^>]+>/g, '') + (note ? ' Note: ' + note : '') + ' Track it here: ' + link + ' (reference ' + ref + ')' });
 }
 
-const validEmail_ = (t) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(t || '').trim());
+// No quotes, brackets or a leading = + - @: such an "address" could run as a formula in the sheet
+const validEmail_ = (t) => /^[^@\s"'()=+\-][^@\s"'()]*@[^@\s"'()]+\.[^@\s"'()]+$/.test(String(t || '').trim());
 
 // Runs on every edit (installed by setup): client emails + moving accepted briefs
 function notifyClient(e) {
