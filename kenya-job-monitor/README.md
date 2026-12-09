@@ -59,11 +59,25 @@ You review each pack and send it yourself; nothing is ever sent to an employer a
 
 ## Clients (multi-user)
 
-The monitor can run for you **and** for clients (e.g. your trainees) in the same run. The job sites are checked once, each job page is opened once, and every listing is matched against each person's own filters. Each person gets their own alerts and their own application packs built from **their** CV.
+The monitor can run for you **and** for clients (e.g. your trainees) in the same run: clients who connect themselves from your website, and any you add by hand. The job sites are checked once, each job page is opened once, and every listing is matched against each person's own filters. Each person gets their own alerts and their own application packs built from **their** CV.
 
 **With no client profiles, nothing changes:** it runs for you alone, with the settings at the top of `job_monitor.py` and the chat in `TELEGRAM_CHAT_ID`. Once you add clients, you stay in as profile `me` (and you alone get the "source is broken" warnings).
 
-### Adding a client
+### Easiest: clients connect themselves on your website
+
+A trainee logs in to your **CV tailor**, saves their CV, picks their field (mechanical, civil, electrical or graphic design), adds any extra job titles or tools, and taps **Get job alerts on Telegram**. Telegram opens; they press **Start**. That's it: from the next run they get their own jobs and application packs built from their CV. You get a Telegram message for each new client, and can switch anyone off by typing `Off` in their Status in the Sheet's **Job alerts** tab. Clients use `/pause`, `/resume`, `/status` and `/stop` in Telegram.
+
+**One-time set-up (about 5 minutes):**
+1. Merge the pull request (the website gets the new card; it stays hidden until step 3 is done).
+2. Open your Google Sheet → **Extensions → Apps Script**. Select everything, paste the whole of `tools/google-sheet-script.gs`, and save. Then **Deploy → Manage deployments → pencil icon → Version: New version → Deploy**.
+3. Reload the Sheet. Menu **Website → Connect the job-alerts Telegram bot**: paste your bot token (from @BotFather) and your own chat id. It connects the bot and shows a key.
+4. On GitHub: **Settings → Secrets and variables → Actions → New repository secret**, name `ALERTS_KEY`, value: that key.
+
+Notes: once the bot is connected to the Sheet, the `getUpdates` link no longer shows messages (the Sheet receives them instead); you don't need it any more. Website clients are identified by a short code (like `a1b2c3d4`) in the run logs, never by name or email. If you connect your own Telegram on the website too, you won't get alerts twice: the monitor skips a website client whose chat is already set up.
+
+### Adding a client by hand
+For anyone who doesn't use the website:
+
 1. **Their CV:** they open your CV tailor, fill in **My CV**, and click **Download backup**. They send you the `.json` file. (No CV = alerts only, no packs.)
 2. **Their Telegram chat id:** they message your bot, then you open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy their `"chat":{"id":...}`. All clients use your one bot (`TELEGRAM_BOT_TOKEN`).
 3. **Their profile:** copy `clients.example/c01.json` to `clients/c02.json` (the `clients/` folder is git-ignored) and put their CV file next to it. Fields:

@@ -55,7 +55,7 @@
         }
     }
     </script>
-    <link rel="stylesheet" href="../css/cv-tailor.css?v=5">
+    <link rel="stylesheet" href="../css/cv-tailor.css?v=6">
 </head>
 <body class="subpage cvt-body">
 
@@ -203,6 +203,23 @@
                             <a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a>
                         </p>
                         <p class="cvt-help">Your files are read in your browser and never uploaded. Only the CV you check is saved, in your account. On a shared computer, log out when you're done: that removes it from the device.</p>
+                    </section>
+                    <section class="cvt-card cvt-alerts" id="cvt-alerts" hidden>
+                        <h2 class="cvt-h"><svg aria-hidden="true"><use href="#i-mail"/></svg> Job alerts on Telegram <small>free, optional</small></h2>
+                        <p>New jobs from Kenyan job sites that match your field, twice a day on Telegram. Each one comes with a CV, cover letter and email drafted from <strong>the CV saved above</strong>, ready for you to check and send yourself.</p>
+                        <div class="cvt-al-form" id="cvt-al-form">
+                            <div class="field-grid">
+                                <div class="field"><label for="cvt-al-field">My field</label><select id="cvt-al-field"><option value="mechanical">Mechanical, CAD &amp; manufacturing</option><option value="civil">Civil &amp; structural</option><option value="electrical">Electrical &amp; electronics</option><option value="graphic">Graphic design</option></select></div>
+                                <div class="field"><label for="cvt-al-keywords">Extra job titles or tools <small>(optional, separated by commas)</small></label><input id="cvt-al-keywords" type="text" maxlength="300" autocomplete="off" placeholder="e.g. site engineer, Revit"></div>
+                            </div>
+                            <label class="cvt-agree"><input type="checkbox" id="cvt-al-ebk"> <span>I'm registered with the Engineers Board of Kenya (EBK): also show jobs that require it.</span></label>
+                            <label class="cvt-agree"><input type="checkbox" id="cvt-al-consent"> <span>I agree that my saved CV and these settings are used to find jobs for me and to draft applications sent to my Telegram, as described in the <a href="privacy.html#job-alerts" target="_blank" rel="noopener">Privacy notice</a>.</span></label>
+                            <p class="cvt-actions"><button type="button" class="btn btn-navy" id="cvt-al-save">Get job alerts on Telegram</button></p>
+                        </div>
+                        <p class="cvt-my-status" id="cvt-al-status" role="status" aria-live="polite"></p>
+                        <p class="cvt-actions" id="cvt-al-open" hidden><a class="btn btn-sun" id="cvt-al-link" href="#" target="_blank" rel="noopener">Open Telegram and press Start <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+                        <p class="cvt-my-more" id="cvt-al-more" hidden><button type="button" class="cvt-link is-danger" id="cvt-al-off">Turn off job alerts</button> · In Telegram: /pause, /resume, /status, /stop</p>
+                        <p class="cvt-help">Drafts are never sent to employers for you. Matching uses keywords, so check every job and every draft before you apply.</p>
                     </section>
                     <section class="cvt-card"><h2 class="cvt-h"><span class="cvt-n">1</span> The job</h2>
                     <div class="field-grid">
@@ -359,6 +376,7 @@
     <script defer src="../js/cv-import.js?v=1"></script>
     <script defer src="../js/cv-tailor.js?v=3"></script>
     <script defer src="../js/cv-mycv.js?v=1"></script>
+    <script defer src="../js/cv-alerts.js?v=1"></script>
     <script defer src="../js/i18n.js?v=6" data-fr="../js/i18n-fr.js?v=40" data-sw="../js/i18n-sw.js?v=37" data-fr-sheet="../js/i18n-sheet-fr.js" data-sw-sheet="../js/i18n-sheet-sw.js"></script>
     <script defer src="../js/pages.js?v=20"></script>
     <script defer src="../js/account.js?v=4" data-api="https://script.google.com/macros/s/AKfycbzhZ6fb-p7uUTFm7GCl3dvCEaiIM1p___NvuTYyAhejrTvfyUEGOq5fXxVbpROj9ok0/exec"></script>

@@ -356,6 +356,46 @@ CV_TAILOR_URL = "https://edisonengineer.github.io/MY-PAST-PROJECTS/cv-tailor/"
 # exactly as before. See README → "Clients".
 CLIENTS_DIR = Path(os.environ.get("CLIENTS_DIR", BASE_DIR / "clients"))
 
+# Clients who connect themselves from the website's CV tailor ("Get job alerts on
+# Telegram") are read from the Google Sheet script at every run. Needs the
+# ALERTS_KEY secret (shown by the sheet's menu "Connect the job-alerts Telegram
+# bot"). The script's address is read from js/config.js unless ALERTS_URL is set.
+SITE_CONFIG_JS = BASE_DIR.parent / "js" / "config.js"
+
+# Keywords for the fields clients can pick on the website. "mechanical" = your own
+# keyword lists above. Clients' extra job titles / tools are added on top.
+FIELD_PRESETS: dict[str, dict] = {
+    "civil": {
+        "roles": [r"civil", r"structural", r"site (engineer|supervisor|agent)", r"resident engineer", r"clerk of works",
+                  r"construction (engineer|manager|supervisor)", r"highway|road (engineer|design)", r"water (engineer|resources)",
+                  r"geotechnical", r"draughts?(man|person|woman)", r"\bbim\b", r"quantity survey"],
+        "skills": {"AutoCAD": r"auto\s?cad", "Civil 3D": r"civil 3d", "Revit/BIM": r"\brevit\b|\bbim\b",
+                   "Structural analysis": r"\betabs\b|\bsap\s?2000\b|\bstaad|\bprokon\b|\btekla\b|\brobot structural",
+                   "Codes": r"eurocode|bs\s?8110|bs\s?5950", "BOQ": r"\bboq\b|bills? of quantities",
+                   "Site supervision": r"site supervision|supervis\w+ (of )?(construction|works)", "GIS": r"\bgis\b|arcgis|qgis",
+                   "Planning tools": r"ms project|primavera", "Concrete/steel design": r"reinforced concrete|steel design|concrete design"},
+        "search": ["civil engineer", "structural engineer", "site engineer", "civil technician", "construction"],
+    },
+    "electrical": {
+        "roles": [r"electrical", r"electronic", r"electrician", r"instrumentation", r"control (engineer|technician)",
+                  r"power (engineer|systems)", r"automation (engineer|technician)", r"\bplc\b", r"solar", r"telecom",
+                  r"mechatronic", r"maintenance (engineer|technician)"],
+        "skills": {"AutoCAD Electrical": r"auto\s?cad", "PLC/SCADA": r"\bplc\b|\bscada\b", "Power systems": r"power systems?|\betap\b|load flow",
+                   "Switchgear HV/LV": r"switchgear|\b(hv|mv|lv)\b|transformers?", "Solar PV": r"solar|photovoltaic|\bpv\b",
+                   "Wiring regulations": r"wiring|bs\s?7671|iee regulations", "Instrumentation": r"instrumentation|calibration",
+                   "MATLAB/Simulink": r"matlab|simulink", "Embedded": r"arduino|embedded|microcontroller", "Motors & drives": r"\bvfd\b|variable speed drive|motor control"},
+        "search": ["electrical engineer", "electrical technician", "electronics", "instrumentation", "solar", "plc"],
+    },
+    "graphic": {
+        "roles": [r"graphic", r"visuali[sz]er", r"multimedia", r"motion (graphics|designer)", r"brand(ing)? designer",
+                  r"creative designer", r"layout artist", r"\bdtp\b", r"ui\s?/?\s?ux|ux\s?/?\s?ui", r"illustrator"],
+        "skills": {"Illustrator": r"illustrator", "Photoshop": r"photoshop", "InDesign": r"indesign", "Premiere/After Effects": r"premiere|after effects",
+                   "CorelDRAW": r"corel\s?draw", "Figma": r"\bfigma\b", "Canva": r"\bcanva\b", "Branding": r"brand identity|branding",
+                   "Typography/layout": r"typography|layout"},
+        "search": ["graphic designer", "graphic design", "multimedia designer", "creative designer"],
+    },
+}
+
 # =============================================================================
 # Internals
 # =============================================================================
@@ -691,8 +731,63 @@ def profile_from_dict(d: dict, base: Path = CLIENTS_DIR) -> Profile:
     )
 
 
-def load_profiles() -> list[Profile]:
-    """Active profiles. Without any client profiles: just you (single-user mode)."""
+def alerts_url() -> str:
+    """The Google Sheet script's address: ALERTS_URL, else the one in the website's js/config.js."""
+    url = os.environ.get("ALERTS_URL", "").strip()
+    if url:
+        return url
+    try:
+        m = re.search(r"https://script\.google\.com/macros/s/[\w-]+/exec", SITE_CONFIG_JS.read_text(encoding="utf-8"))
+        return m.group(0) if m else ""
+    except OSError:
+        return ""
+
+
+def fetch_sheet_clients(session: requests.Session | None = None) -> list[dict]:
+    """Clients who connected from the CV tailor (Google Sheet "Job alerts" tab). [] if not set up or unreachable."""
+    key = os.environ.get("ALERTS_KEY", "").strip()
+    url = alerts_url()
+    if not key or not url:
+        return []
+    try:
+        r = (session or requests).post(url, data={"action": "alerts-list", "key": key}, timeout=60)
+        data = r.json()
+    except (requests.RequestException, ValueError) as e:
+        log.error("Could not read website clients from the Google Sheet: %s", e)
+        return []
+    if not data.get("ok"):
+        log.error("The Google Sheet refused the client list (%s): check the ALERTS_KEY secret", data.get("error"))
+        return []
+    return [c for c in data.get("clients", []) if isinstance(c, dict)]
+
+
+def profile_from_sheet(c: dict) -> Profile:
+    """A client who connected on the website: their field's keywords plus their extra titles / tools."""
+    pid = str(c.get("id", "")).strip().lower()
+    if not _ID_RE.match(pid) or pid == "me":
+        raise ValueError(f"bad client code {pid!r}")
+    field_name = c.get("field") if c.get("field") in FIELD_PRESETS else "mechanical"
+    me = default_profile(pid)
+    if field_name == "mechanical":
+        roles, skills, search = me.role_keywords, me.skill_keywords, me.search_terms
+    else:
+        preset = FIELD_PRESETS[field_name]
+        roles, skills, search = list(preset["roles"]), dict(preset["skills"]), list(preset["search"])
+    extras = [k.strip().lower() for k in str(c.get("keywords", "")).split(",") if 2 <= len(k.strip()) <= 60][:15]
+    cv = c.get("cv")
+    return Profile(
+        id=pid, chat_id=str(c.get("chat_id", "")).strip(), discord="",
+        cv=cv if isinstance(cv, dict) and isinstance(cv.get("person"), dict) else None,
+        role_keywords=roles + [re.escape(k) for k in extras],          # extras are words, not patterns
+        skill_keywords=skills, watch_companies={}, search_terms=list(dict.fromkeys(search + extras)),
+        exclude_title_patterns=[], require_skill_match=True,
+        skip_ebk=not c.get("ebk", False), skip_ebk_even_if_optional=False,
+        packs=True, max_packs=5, admin=False, active=True)
+
+
+def load_profiles(session: requests.Session | None = None) -> list[Profile]:
+    """Active profiles: you, your clients (CLIENTS_JSON / clients/) and website clients (Google Sheet).
+    Without any clients: just you (single-user mode)."""
     raw: list[tuple[dict, Path]] = []
     env = os.environ.get("CLIENTS_JSON", "").strip()
     if env:
@@ -717,10 +812,25 @@ def load_profiles() -> list[Profile]:
     ids = [p.id for p in profiles]
     if len(ids) != len(set(ids)):
         raise SystemExit("Two client profiles have the same id")
+    sheet = fetch_sheet_clients(session)
     if "me" not in ids:
         me = default_profile()
-        if me.chat_id or me.discord or not profiles:
+        if me.chat_id or me.discord or not (profiles or sheet):
             profiles.insert(0, me)
+    # Website clients: skip anyone already set up by hand (same id or same Telegram chat, e.g. you)
+    taken_ids = {p.id for p in profiles}
+    taken_chats = {p.chat_id for p in profiles if p.chat_id}
+    for c in sheet:
+        try:
+            sp = profile_from_sheet(c)
+        except ValueError as e:
+            log.error("Skipping a website client: %s", e)
+            continue
+        if sp.id in taken_ids or not sp.chat_id or sp.chat_id in taken_chats:
+            continue
+        profiles.append(sp)
+        taken_ids.add(sp.id)
+        taken_chats.add(sp.chat_id)
     return [p for p in profiles if p.active]
 
 
@@ -1136,7 +1246,7 @@ def main(argv: list[str] | None = None) -> int:
     load_env_file()
     setup_logging(args.verbose)
     fetcher = Fetcher()
-    profiles = load_profiles()
+    profiles = load_profiles(fetcher.session)
     if args.client:
         profiles = [p for p in profiles if p.id == args.client]
         if not profiles:

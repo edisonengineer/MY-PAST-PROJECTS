@@ -1485,7 +1485,7 @@ function cvTailorPage() {
     const description = 'Free CV tailor for members: upload your CV (PDF or Word), paste a job advert, and get a matching one-page CV, cover letter and application email built only from your real experience.';
     return head({ title: 'Free CV tailor: CV, cover letter & email for every job | Nexus CAD Studio', description, url, image: SITE + 'og-image.jpg?v=2', type: 'website',
         jsonld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'CV tailor', url, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any', offers: { '@type': 'Offer', price: 0, priceCurrency: 'KES' } } })
-        .replace('</head>', '    <link rel="stylesheet" href="../css/cv-tailor.css?v=5">\n</head>') + '\n' + header('').replace('<body class="subpage">', '<body class="subpage cvt-body">') + `
+        .replace('</head>', '    <link rel="stylesheet" href="../css/cv-tailor.css?v=6">\n</head>') + '\n' + header('').replace('<body class="subpage">', '<body class="subpage cvt-body">') + `
     <main id="main">
         <section class="page-hero theme-violet cvt-hero">
             <div class="container page-hero-inner">
@@ -1552,6 +1552,23 @@ function cvTailorPage() {
                             <a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a>
                         </p>
                         <p class="cvt-help">Your files are read in your browser and never uploaded. Only the CV you check is saved, in your account. On a shared computer, log out when you're done: that removes it from the device.</p>
+                    </section>
+                    <section class="cvt-card cvt-alerts" id="cvt-alerts" hidden>
+                        <h2 class="cvt-h">${icon('mail')} Job alerts on Telegram <small>free, optional</small></h2>
+                        <p>New jobs from Kenyan job sites that match your field, twice a day on Telegram. Each one comes with a CV, cover letter and email drafted from <strong>the CV saved above</strong>, ready for you to check and send yourself.</p>
+                        <div class="cvt-al-form" id="cvt-al-form">
+                            <div class="field-grid">
+                                <div class="field"><label for="cvt-al-field">My field</label><select id="cvt-al-field"><option value="mechanical">Mechanical, CAD &amp; manufacturing</option><option value="civil">Civil &amp; structural</option><option value="electrical">Electrical &amp; electronics</option><option value="graphic">Graphic design</option></select></div>
+                                <div class="field"><label for="cvt-al-keywords">Extra job titles or tools <small>(optional, separated by commas)</small></label><input id="cvt-al-keywords" type="text" maxlength="300" autocomplete="off" placeholder="e.g. site engineer, Revit"></div>
+                            </div>
+                            <label class="cvt-agree"><input type="checkbox" id="cvt-al-ebk"> <span>I'm registered with the Engineers Board of Kenya (EBK): also show jobs that require it.</span></label>
+                            <label class="cvt-agree"><input type="checkbox" id="cvt-al-consent"> <span>I agree that my saved CV and these settings are used to find jobs for me and to draft applications sent to my Telegram, as described in the <a href="privacy.html#job-alerts" target="_blank" rel="noopener">Privacy notice</a>.</span></label>
+                            <p class="cvt-actions"><button type="button" class="btn btn-navy" id="cvt-al-save">Get job alerts on Telegram</button></p>
+                        </div>
+                        <p class="cvt-my-status" id="cvt-al-status" role="status" aria-live="polite"></p>
+                        <p class="cvt-actions" id="cvt-al-open" hidden><a class="btn btn-sun" id="cvt-al-link" href="#" target="_blank" rel="noopener">Open Telegram and press Start ${icon('arrow')}</a></p>
+                        <p class="cvt-my-more" id="cvt-al-more" hidden><button type="button" class="cvt-link is-danger" id="cvt-al-off">Turn off job alerts</button> · In Telegram: /pause, /resume, /status, /stop</p>
+                        <p class="cvt-help">Drafts are never sent to employers for you. Matching uses keywords, so check every job and every draft before you apply.</p>
                     </section>
                     ${step(1, 'The job', `
                     <div class="field-grid">
@@ -1652,7 +1669,7 @@ function cvTailorPage() {
             </div>
         </section>
     </main>
-` + footer('    <script defer src="../js/config.js?v=14"></script>\n    <script defer src="../js/cv-tailor-core.js?v=3"></script>\n    <script defer src="../js/cv-import.js?v=1"></script>\n    <script defer src="../js/cv-tailor.js?v=3"></script>\n    <script defer src="../js/cv-mycv.js?v=1"></script>\n');
+` + footer('    <script defer src="../js/config.js?v=14"></script>\n    <script defer src="../js/cv-tailor-core.js?v=3"></script>\n    <script defer src="../js/cv-import.js?v=1"></script>\n    <script defer src="../js/cv-tailor.js?v=3"></script>\n    <script defer src="../js/cv-mycv.js?v=1"></script>\n    <script defer src="../js/cv-alerts.js?v=1"></script>\n');
 }
 
 /* ---------- CV tailor: Terms and conditions, Privacy notice ----------
@@ -1776,6 +1793,16 @@ function cvPrivacyPage() {
 
 <h2>Keeping it safe</h2>
 <p>You log in with a one-time code sent to your email, sessions end after 30 days, data travels over encrypted connections (HTTPS), and only your login can read your CV from the website. No system is completely secure, so please leave out information employers don't need (such as your ID number, date of birth or bank details), and log out on shared computers.</p>
+
+<h2 id="job-alerts">Job alerts on Telegram (optional)</h2>
+<p>Only if you turn them on in the CV tailor and tick the agreement there:</p>
+<ul>
+<li><strong>What we keep:</strong> your field, any extra keywords, whether you are EBK-registered, your Telegram chat number and first name (from Telegram, when you press Start), the status of your alerts and when you agreed. They are kept in the same Google Sheet as your account, in a "Job alerts" tab.</li>
+<li><strong>How it works:</strong> twice a day our job monitor (a program that runs on GitHub's servers, provided by Microsoft) collects public job adverts from Kenyan job sites, picks the ones that match your settings, and drafts a CV, cover letter and email for them from your saved CV. It receives your CV and settings with a short code instead of your email address, and doesn't keep your CV after the run. It remembers which jobs it already sent you, so you don't get them twice.</li>
+<li><strong>Telegram:</strong> the jobs and drafts are sent to you by our Telegram bot. Telegram keeps them in your chat, under Telegram's own privacy policy.</li>
+<li><strong>Nothing is sent to employers.</strong> You decide what to send, after checking it.</li>
+<li><strong>Stopping:</strong> send /stop to the bot, or tap "Turn off job alerts" in the CV tailor. Your alert settings are deleted straight away (backup copies within 8 weeks); your CV stays in your account until you delete it. You can also pause and resume with /pause and /resume.</li>
+</ul>
 
 <h2>AI assistants</h2>
 <p>The CV tailor does not send your data to any AI service. If you copy its prompt into an AI assistant yourself, that service's privacy policy applies to what you paste there.</p>

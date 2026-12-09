@@ -54,7 +54,7 @@ def fake_get(url):
 def setUpModule():
     # Never pick up real client profiles or secrets while testing
     patcher = mock.patch.dict(jm.os.environ, {"CLIENTS_JSON": "", "TELEGRAM_CHAT_ID": "", "DISCORD_WEBHOOK_URL": "",
-                                              "TELEGRAM_BOT_TOKEN": ""})
+                                              "TELEGRAM_BOT_TOKEN": "", "ALERTS_KEY": "", "ALERTS_URL": ""})
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     d = mock.patch.object(jm, "CLIENTS_DIR", Path(tempfile.mkdtemp()) / "none")
@@ -398,6 +398,73 @@ class ClientPackTests(unittest.TestCase):
             self.assertNotIn("Edison", packs[0]["email"]["body"])
             self.assertNotIn("Nexus", packs[0]["email"]["body"])
             self.assertEqual(len(packs[0]["files"]), 2)
+
+
+SHEET_CLIENTS = [
+    {"id": "a1b2c3d4", "field": "civil", "keywords": "Site Engineer, Revit (BIM), x", "ebk": True, "chat_id": "555", "cv": CLIENT_CV["cv"]},
+    {"id": "a9f8e7d6", "field": "graphic", "keywords": "", "ebk": False, "chat_id": "556", "cv": None},
+    {"id": "aaaa0000", "field": "mechanical", "keywords": "", "ebk": False, "chat_id": "999", "cv": None},   # Edison connected too
+    {"id": "Bad Name!", "field": "civil", "chat_id": "557"},
+]
+
+
+class SheetClientTests(unittest.TestCase):
+    def sheet(self, clients, ok=True):
+        resp = mock.Mock()
+        resp.json.return_value = {"ok": ok, "clients": clients, "error": None if ok else "key"}
+        session = mock.Mock()
+        session.post.return_value = resp
+        return session
+
+    def test_nothing_is_fetched_without_the_key(self):
+        session = self.sheet(SHEET_CLIENTS)
+        self.assertEqual(jm.fetch_sheet_clients(session), [])
+        session.post.assert_not_called()
+
+    def test_website_clients_join_with_their_field_presets(self):
+        session = self.sheet(SHEET_CLIENTS)
+        with mock.patch.dict(jm.os.environ, {"ALERTS_KEY": "k", "TELEGRAM_CHAT_ID": "999"}):
+            profiles = jm.load_profiles(session)
+        self.assertEqual(session.post.call_args.kwargs["data"], {"action": "alerts-list", "key": "k"})
+        self.assertIn("script.google.com", session.post.call_args.args[0])            # address from js/config.js
+        self.assertEqual([p.id for p in profiles], ["me", "a1b2c3d4", "a9f8e7d6"])      # same chat as you: skipped; bad id: skipped
+        civil, graphic = profiles[1], profiles[2]
+        self.assertFalse(civil.skip_ebk)                                               # EBK-registered
+        self.assertEqual(civil.cv["person"]["name"], "Sample Client")
+        self.assertIn(re.escape("revit (bim)"), civil.role_keywords)                   # extras are words, not patterns
+        self.assertIn("site engineer", civil.search_terms)
+        self.assertNotIn("x", civil.search_terms)                                      # too short
+        self.assertIsNone(graphic.cv)
+        p = lambda title, prof: jm.is_candidate(jm.Job(title=title, url="https://x/1", source="S"), {}, prof)
+        self.assertTrue(p("Structural Engineer", civil))
+        self.assertFalse(p("Mechanical Design Engineer", civil))
+        self.assertTrue(p("Graphic Designer", graphic))
+        self.assertFalse(p("Civil Engineer", graphic))
+
+    def test_sheet_problems_never_stop_your_alerts(self):
+        with mock.patch.dict(jm.os.environ, {"ALERTS_KEY": "wrong", "TELEGRAM_CHAT_ID": "999"}):
+            self.assertEqual([p.id for p in jm.load_profiles(self.sheet([], ok=False))], ["me"])
+            broken = mock.Mock()
+            broken.post.side_effect = jm.requests.ConnectionError("down")
+            self.assertEqual([p.id for p in jm.load_profiles(broken)], ["me"])
+
+    def test_website_client_gets_matching_jobs(self):
+        rss = """<rss><channel><item><title>Structural Engineer</title><link>https://b.example/s</link>
+                 <description>ETABS and AutoCAD Civil 3D. Must be registered with EBK.</description></item></channel></rss>"""
+        sent = []
+        session = self.sheet(SHEET_CLIENTS[:1])
+        with mock.patch.dict(jm.os.environ, {"ALERTS_KEY": "k", "TELEGRAM_BOT_TOKEN": "T"}), \
+             mock.patch.multiple(jm, SOURCES=[{"name": "B", "type": "rss", "url": "https://b.example/feed/"}],
+                                 STATE_FILE=Path(tempfile.mkdtemp()) / "s.json"), \
+             mock.patch.object(jm, "Fetcher") as F, \
+             mock.patch.object(jm, "_search_sources", return_value=[]), \
+             mock.patch.object(jm, "notify", side_effect=lambda jobs, s, h, profile=None: sent.append((profile.id, [j.title for j in jobs])) or True), \
+             mock.patch.object(jm, "send_packs") as packs:
+            F.return_value.session = session
+            F.return_value.get.side_effect = lambda u: rss if u.endswith("/feed/") else ""
+            jm.main([])
+        self.assertEqual(sent, [("a1b2c3d4", ["Structural Engineer"])])
+        self.assertEqual(packs.call_args.kwargs["profile"].cv["person"]["name"], "Sample Client")
 
 
 if __name__ == "__main__":

@@ -274,3 +274,7 @@
     .cvt-letter .cvl-fact { background: none !important; box-shadow: none !important; }
     .cvt-email .cvt-card { border: 0; padding: 0; }
 }
+
+/* Job alerts card */
+.cvt-alerts .cvt-agree { margin: 10px 0 0; }
+.cvt-my-status.is-error { color: #b3261e; }
