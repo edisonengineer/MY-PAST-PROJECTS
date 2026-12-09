@@ -9,6 +9,19 @@ A daily scraper for Kenyan job portals and career pages. It finds mechanical eng
 | `.env.example` | Template for your webhook/bot secrets. |
 | `../.github/workflows/job-monitor.yml` | The daily GitHub Actions schedule (enabled; see below). |
 
+## Sites it checks
+
+| Site | How |
+|---|---|
+| BrighterMonday Kenya | Engineering category + keyword searches |
+| MyJobMag Kenya | Engineering category + keyword searches |
+| KenyaJob.com | Job listings page |
+| Careerjet Kenya (aggregator) | Keyword searches |
+| Career Point Kenya, JobWeb Kenya, Corporate Staffing, Opportunities for Young Kenyans, Jobs in Kenya | RSS feed + WordPress keyword-search feeds |
+| ReliefWeb (NGO/UN jobs in Kenya) | RSS feed |
+
+Search terms are in `SEARCH_TERMS`; the WordPress blogs are in `WORDPRESS_JOB_SITES` (add any other WordPress job blog by its homepage URL). Not included: LinkedIn, Indeed and Glassdoor (they block scrapers and forbid it in their terms; use their own saved-search alerts) and Fuzu (pages are built with JavaScript).
+
 ## How it decides
 
 1. **Collect:** reads each source in `SOURCES`. RSS feeds are parsed directly. For HTML listing pages, job links are found with a URL regex (`link_pattern`), which survives layout changes better than CSS class names.

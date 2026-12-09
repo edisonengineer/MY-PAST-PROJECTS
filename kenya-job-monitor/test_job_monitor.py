@@ -103,6 +103,25 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(len(state["rejected"]), 2)  # CAD tech (EBK) + production eng (no skill)
 
 
+class SourceHealthTests(unittest.TestCase):
+    def test_empty_search_is_not_broken_but_failed_download_is(self):
+        tmp = Path(tempfile.mkdtemp())
+        sources = [
+            {"name": "Search", "type": "rss", "url": "https://s.example/?s=x&feed=rss2", "may_be_empty": True},
+            {"name": "Down", "type": "rss", "url": "https://down.example/feed/", "may_be_empty": True},
+            {"name": "Category", "type": "rss", "url": "https://c.example/feed/"},
+        ]
+        empty_feed = "<rss><channel></channel></rss>"
+        get = lambda url: None if "down" in url else empty_feed
+        with mock.patch.multiple(jm, SOURCES=sources, STATE_FILE=tmp / "seen.json"), \
+             mock.patch.object(jm.Fetcher, "get", side_effect=get):
+            state = jm.load_state()
+            quiet = []
+            for _ in range(jm.QUIET_SOURCE_WARN_RUNS):
+                quiet += jm.collect(jm.Fetcher(), state)[1]
+        self.assertEqual(sorted(quiet), ["Category", "Down"])
+
+
 class NotifierTests(unittest.TestCase):
     def test_telegram_escapes_and_chunks(self):
         session = mock.Mock()

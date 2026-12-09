@@ -63,6 +63,24 @@ ENV_FILE = BASE_DIR / ".env"
 # Portals change their HTML from time to time. If a source starts returning
 # 0 links, open the page in a browser, look at the URL of one job, and update
 # its link_pattern. The monitor warns you when a source goes quiet.
+# Keywords used for site searches (BrighterMonday, MyJobMag, Careerjet, WordPress blogs)
+SEARCH_TERMS = ["solidworks", "autocad", "mechanical engineer", "cad", "manufacturing", "production engineer"]
+
+# WordPress job blogs: we read the front-page feed AND a keyword-search feed per term,
+# because a front-page feed only holds the latest ~10 posts.
+WORDPRESS_JOB_SITES = {
+    "Career Point Kenya": "https://www.careerpointkenya.co.ke",
+    "JobWeb Kenya": "https://www.jobwebkenya.com",
+    "Corporate Staffing Services": "https://www.corporatestaffing.co.ke",
+    "Opportunities for Young Kenyans": "https://www.opportunitiesforyoungkenyans.co.ke",
+    "Jobs in Kenya": "https://www.jobsinkenya.co.ke",
+}
+
+
+def _q(term: str) -> str:
+    return term.replace(" ", "+")
+
+
 SOURCES: list[dict] = [
     # ---- Job boards: category pages -----------------------------------------
     {
@@ -77,31 +95,66 @@ SOURCES: list[dict] = [
         "url": "https://www.myjobmag.co.ke/jobs-by-field/engineering",
         "link_pattern": r"/job/[\w-]+",
     },
+    {
+        "name": "KenyaJob – Engineering",
+        "type": "html",
+        "url": "https://www.kenyajob.com/job-vacancies-kenya",
+        "link_pattern": r"/job-vacancies-kenya/[\w-]+-\d+",
+    },
     # ---- Job boards: keyword searches ---------------------------------------
+    # "may_be_empty": a search with no results today is normal, so only a failed
+    # download (not an empty result) counts towards the "source is broken" warning.
     *[
         {
-            "name": f"BrighterMonday search: {q}",
+            "name": f"BrighterMonday search: {t}",
             "type": "html",
-            "url": f"https://www.brightermonday.co.ke/jobs?q={q.replace(' ', '+')}",
+            "url": f"https://www.brightermonday.co.ke/jobs?q={_q(t)}",
             "link_pattern": r"/listings/[\w-]+",
+            "may_be_empty": True,
         }
-        for q in ("solidworks", "autocad", "mechanical engineer", "cad")
+        for t in SEARCH_TERMS
+    ],
+    *[
+        {
+            "name": f"MyJobMag search: {t}",
+            "type": "html",
+            "url": f"https://www.myjobmag.co.ke/search/jobs?q={_q(t)}",
+            "link_pattern": r"/job/[\w-]+",
+            "may_be_empty": True,
+        }
+        for t in SEARCH_TERMS
+    ],
+    # Careerjet: aggregator that also picks up jobs from smaller Kenyan sites
+    *[
+        {
+            "name": f"Careerjet Kenya search: {t}",
+            "type": "html",
+            "url": f"https://www.careerjet.co.ke/search/jobs?s={_q(t)}&l=Kenya",
+            "link_pattern": r"/jobad/\w+",
+            "may_be_empty": True,
+        }
+        for t in SEARCH_TERMS
     ],
     # ---- WordPress job blogs (RSS) ------------------------------------------
+    *[
+        {"name": name, "type": "rss", "url": f"{base}/feed/"}
+        for name, base in WORDPRESS_JOB_SITES.items()
+    ],
+    *[
+        {
+            "name": f"{name} search: {t}",
+            "type": "rss",
+            "url": f"{base}/?s={_q(t)}&feed=rss2",
+            "may_be_empty": True,
+        }
+        for name, base in WORDPRESS_JOB_SITES.items()
+        for t in SEARCH_TERMS
+    ],
+    # ---- NGO / UN jobs in Kenya (ReliefWeb, country code C131 = Kenya) ------
     {
-        "name": "Career Point Kenya",
+        "name": "ReliefWeb – Kenya",
         "type": "rss",
-        "url": "https://www.careerpointkenya.co.ke/feed/",
-    },
-    {
-        "name": "JobWeb Kenya",
-        "type": "rss",
-        "url": "https://www.jobwebkenya.com/feed/",
-    },
-    {
-        "name": "Corporate Staffing Services",
-        "type": "rss",
-        "url": "https://www.corporatestaffing.co.ke/feed/",
+        "url": "https://reliefweb.int/jobs/rss.xml?advanced-search=%28C131%29",
     },
     # ---- Company career pages (template) ------------------------------------
     # Add employers you care about. Find the careers page, then a regex that
@@ -172,7 +225,7 @@ EXCLUDE_TITLE_PATTERNS: list[str] = [
 # Politeness and limits
 REQUEST_TIMEOUT = 25           # seconds
 DELAY_BETWEEN_REQUESTS = 2.0   # seconds between hits to the same site
-MAX_DETAIL_FETCHES = 60        # job pages opened per run (keeps runs short)
+MAX_DETAIL_FETCHES = 80        # job pages opened per run (keeps runs short)
 RESPECT_ROBOTS_TXT = True
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -554,8 +607,10 @@ def collect(fetcher: Fetcher, state: dict) -> tuple[list[Job], list[str]]:
         if page:
             jobs = parse_rss(page, src) if src["type"] == "rss" else parse_html_listing(page, src)
         log.info("[%s] %d listings", src["name"], len(jobs))
+        # Healthy = got listings, or (for searches) at least downloaded the page
+        healthy = bool(jobs) or (src.get("may_be_empty", False) and page is not None)
         empty = state["source_empty_runs"]
-        empty[src["name"]] = 0 if jobs else empty.get(src["name"], 0) + 1
+        empty[src["name"]] = 0 if healthy else empty.get(src["name"], 0) + 1
         if empty[src["name"]] == QUIET_SOURCE_WARN_RUNS:
             quiet.append(src["name"])
         for j in jobs:
@@ -574,7 +629,11 @@ def evaluate(jobs: list[Job], fetcher: Fetcher, state: dict, fetch_details: bool
         if not is_candidate(job, job.src):
             continue
         text = f"{job.title}. {job.summary}"
-        if fetch_details and detail_budget > 0:
+        # RSS items often carry the whole post already; no need to open the page
+        has_full_text = job.src.get("type") == "rss" and len(job.summary) > 800
+        if has_full_text:
+            pass
+        elif fetch_details and detail_budget > 0:
             detail_budget -= 1
             page = fetcher.get(job.url)
             if page:
