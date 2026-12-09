@@ -469,3 +469,82 @@ class SheetClientTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JobAgeTests(unittest.TestCase):
+    NOW = jm.datetime(2026, 12, 9, 9, 0, tzinfo=jm.timezone.utc)
+
+    def test_parse_date_formats(self):
+        for s in ("2026-11-20", "2026-11-20T10:00:00+03:00", "Fri, 20 Nov 2026 07:00:00 +0000",
+                  "20 November 2026", "20th Nov, 2026", "November 20, 2026", "Sept 20 2026", "20/11/2026"):
+            d = jm.parse_date(s)
+            self.assertIsNotNone(d, s)
+            self.assertEqual((d.month, d.year), (11 if "Sep" not in s else 9, 2026), s)
+        self.assertIsNone(jm.parse_date("soon"))
+        self.assertIsNone(jm.parse_date(""))
+
+    def test_listing_text(self):
+        f = lambda t: jm.posted_from_text(t, self.NOW)
+        self.assertEqual(f("Acme · Nairobi · 3 days ago"), self.NOW - jm.timedelta(days=3))
+        self.assertEqual(f("2 months ago"), self.NOW - jm.timedelta(days=60))
+        self.assertEqual(f("an hour ago").date(), self.NOW.date())
+        self.assertEqual(f("Posted: yesterday"), self.NOW - jm.timedelta(days=1))
+        self.assertEqual(f("Posted on 12 Oct 2026").date().isoformat(), "2026-10-12")
+        # A bare date may be the deadline: not used
+        self.assertIsNone(f("Deadline 30 Dec 2026"))
+        self.assertIsNone(f("Acme Manufacturing · Nairobi"))
+
+    def test_page_dates(self):
+        page = ('<script type="application/ld+json">{"@context":"https://schema.org","@graph":['
+                '{"@type":"WebPage","datePublished":"2026-12-01"},'
+                '{"@type":"JobPosting","datePosted":"2026-10-01","validThrough":"2026-10-30T23:59"}]}</script>')
+        posted, closes = jm.page_dates(page)
+        self.assertEqual(posted.date().isoformat(), "2026-10-01")       # JobPosting wins over the page
+        self.assertEqual(closes.date().isoformat(), "2026-10-30")
+        wp = '<meta property="article:published_time" content="2026-12-05T08:00:00+00:00"><p>x</p>'
+        self.assertEqual(jm.page_dates(wp)[0].date().isoformat(), "2026-12-05")
+        t = '<time class="entry-date published" datetime="2026-12-02T09:00:00+03:00">2 Dec</time>'
+        self.assertEqual(jm.page_dates(t)[0].date().isoformat(), "2026-12-02")
+        self.assertEqual(jm.page_dates("<p>No dates here</p>"), (None, None))
+        self.assertEqual(jm.page_dates('<script type="application/ld+json">{broken</script>'), (None, None))
+
+    def test_too_old(self):
+        J = lambda **kw: jm.Job(title="x", url="https://x/1", source="s", **kw)
+        d = lambda n: self.NOW - jm.timedelta(days=n)
+        self.assertEqual(jm.too_old(J(posted=d(29)), self.NOW), "")
+        self.assertIn("over 30 days", jm.too_old(J(posted=d(31)), self.NOW))
+        self.assertEqual(jm.too_old(J(), self.NOW), "")                   # unknown date: kept
+        self.assertIn("closed", jm.too_old(J(posted=d(5), closes=d(3)), self.NOW))
+        self.assertEqual(jm.too_old(J(posted=d(5), closes=d(-3)), self.NOW), "")
+        with mock.patch.object(jm, "MAX_JOB_AGE_DAYS", 0):
+            self.assertEqual(jm.too_old(J(posted=d(400)), self.NOW), "")
+        self.assertEqual(jm.age_label(J(posted=d(3), closes=d(-11)), self.NOW), "posted 3 days ago · closes 20 Dec")
+        self.assertEqual(jm.age_label(J(posted=self.NOW), self.NOW), "posted today")
+
+    def test_pipeline_skips_old_posts(self):
+        now = jm.datetime.now(jm.timezone.utc)
+        rfc = lambda n: jm.email.utils.format_datetime(now - jm.timedelta(days=n))
+        rss = f"""<?xml version="1.0"?><rss version="2.0"><channel>
+          <item><title>Draughtsman Job at Kenya Steel</title><link>https://blog.example/new</link>
+            <pubDate>{rfc(4)}</pubDate><description>AutoCAD and Inventor daily. {"x " * 450}</description></item>
+          <item><title>CAD Draughtsman at Old Co</title><link>https://blog.example/old</link>
+            <pubDate>{rfc(75)}</pubDate><description>AutoCAD daily.</description></item>
+          <item><title>Mechanical Design Engineer</title><link>https://blog.example/closed</link>
+            <pubDate>{rfc(6)}</pubDate><description>SolidWorks.</description></item>
+        </channel></rss>"""
+        closed_page = ('<script type="application/ld+json">{"@type":"JobPosting","validThrough":"'
+                       + (now - jm.timedelta(days=2)).date().isoformat() + '"}</script><article>SolidWorks</article>')
+        pages = {"https://feed.example/": rss, "https://blog.example/closed": closed_page}
+        fetcher = mock.Mock()
+        fetcher.get.side_effect = lambda u: pages.get(u, "")
+        src = {"name": "Blog", "url": "https://feed.example/", "type": "rss"}
+        state = {"source_empty_runs": {}, "clients": {}}
+        jobs, _ = jm.collect(fetcher, state, [src])
+        found = jm.evaluate(jobs, fetcher, state, True)["me"]
+        self.assertEqual([j.url for j in found], ["https://blog.example/new"])
+        self.assertIn("posted 4 days ago", jm.age_label(found[0]))
+        rejected = jm.client_state(state, "me")["rejected"]
+        self.assertIn(jm.Job("", "https://blog.example/old", "").key, rejected)
+        self.assertIn(jm.Job("", "https://blog.example/closed", "").key, rejected)
+        # The old post was judged from the feed date alone: its page was never opened
+        self.assertNotIn(mock.call("https://blog.example/old"), fetcher.get.call_args_list)

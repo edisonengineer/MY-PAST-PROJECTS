@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import email.utils
 import hashlib
 import html
 import json
@@ -340,6 +341,9 @@ USER_AGENT = (
 )
 
 SEEN_RETENTION_DAYS = 120      # forget alerted jobs after this many days
+MAX_JOB_AGE_DAYS = 30          # skip adverts posted longer ago than this (0 = no limit).
+                               # Adverts with no date we can read are kept; adverts whose
+                               # stated closing date has passed are skipped.
 QUIET_SOURCE_WARN_RUNS = 3     # warn when a source yields 0 links this many runs in a row
 
 # Application packs: for each match, a tailored CV (PDF), cover letter (PDF) and
@@ -413,6 +417,8 @@ class Job:
     skills: list[str] = field(default_factory=list)
     src: dict = field(default_factory=dict, repr=False)   # the SOURCES entry it came from
     text: str = field(default="", repr=False)              # full advert text (for application packs)
+    posted: datetime | None = None                         # when the advert was posted, if known
+    closes: datetime | None = None                         # application deadline, if known
 
     @property
     def key(self) -> str:
@@ -557,6 +563,134 @@ class Fetcher:
             return None
 
 
+# ---------- Dates ------------------------------------------------------------
+
+_MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec"
+_DATE_FORMATS = ("%d %B %Y", "%d %b %Y", "%B %d %Y", "%b %d %Y", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y")
+
+
+def parse_date(value: str) -> datetime | None:
+    """ISO 8601, RSS (RFC 822) or a written date such as '12 Nov 2026' / 'November 12, 2026'.
+    Returns an aware UTC datetime, or None. Numeric d/m/y is read day first (Kenyan style)."""
+    s = clean_text(str(value or ""))
+    if not s:
+        return None
+    dt = None
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            dt = email.utils.parsedate_to_datetime(s)
+        except (TypeError, ValueError, IndexError):
+            t = re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", s, flags=re.I).replace(",", " ")
+            t = re.sub(r"\bsept\b", "Sep", re.sub(r"\s+", " ", t).strip(), flags=re.I)
+            for fmt in _DATE_FORMATS:
+                try:
+                    dt = datetime.strptime(t, fmt)
+                    break
+                except ValueError:
+                    continue
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        if (dt.hour, dt.minute, dt.second) == (0, 0, 0):
+            dt = dt.replace(hour=12)                             # a date alone: midday, so the day stays right
+        dt = dt.replace(tzinfo=timezone(timedelta(hours=3)))     # East Africa Time
+    return dt.astimezone(timezone.utc)
+
+
+_AGO = re.compile(r"\b(\d+|an?|one)\s+(minute|hour|day|week|month|year)s?\s+ago\b", re.I)
+_UNIT_DAYS = {"minute": 1 / 1440, "hour": 1 / 24, "day": 1, "week": 7, "month": 30, "year": 365}
+_POSTED_DATE = re.compile(
+    r"\b(?:posted|published|date posted|posted on|listed)\s*(?:on)?\s*[:\-]?\s*"
+    rf"(\d{{1,2}}(?:st|nd|rd|th)?\s+(?:{_MONTHS})[a-z]*,?\s+\d{{4}}"
+    rf"|(?:{_MONTHS})[a-z]*\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+\d{{4}}"
+    r"|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})", re.I)
+
+
+def posted_from_text(text: str, now: datetime | None = None) -> datetime | None:
+    """'3 days ago', 'today', 'yesterday', or 'Posted: 12 Nov 2026' in listing text.
+    Other dates are ignored on purpose: a card's date may be the deadline."""
+    now = now or datetime.now(timezone.utc)
+    t = text or ""
+    m = _AGO.search(t)
+    if m:
+        n = 1 if not m.group(1).isdigit() else int(m.group(1))
+        return now - timedelta(days=n * _UNIT_DAYS[m.group(2).lower()])
+    if re.search(r"\b(?:posted|published)\s*:?\s*today\b|\bjust now\b", t, re.I):
+        return now
+    if re.search(r"\b(?:posted|published)\s*:?\s*yesterday\b", t, re.I):
+        return now - timedelta(days=1)
+    m = _POSTED_DATE.search(t)
+    return parse_date(m.group(1)) if m else None
+
+
+def _walk_ld(node):
+    if isinstance(node, list):
+        for n in node:
+            yield from _walk_ld(n)
+    elif isinstance(node, dict):
+        yield node
+        for k in ("@graph", "mainEntity", "itemListElement"):
+            if k in node:
+                yield from _walk_ld(node[k])
+
+
+def page_dates(page: str) -> tuple[datetime | None, datetime | None]:
+    """(posted, closes) from a job page: schema.org JobPosting (datePosted, validThrough),
+    else the article's published date (WordPress/Yoast, meta tags, <time>)."""
+    soup = BeautifulSoup(page, "html.parser")
+    posted = closes = article = None
+    for tag in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(tag.string or tag.get_text() or "")
+        except (ValueError, TypeError):
+            continue
+        for node in _walk_ld(data):
+            kind = node.get("@type")
+            kinds = kind if isinstance(kind, list) else [kind]
+            if "JobPosting" in kinds:
+                posted = posted or parse_date(node.get("datePosted", ""))
+                closes = closes or parse_date(node.get("validThrough", ""))
+            elif article is None and node.get("datePublished"):
+                article = parse_date(node.get("datePublished", ""))
+    if posted is None:
+        meta = soup.find("meta", attrs={"property": "article:published_time"}) or \
+            soup.find("meta", attrs={"itemprop": "datePosted"}) or \
+            soup.find("meta", attrs={"itemprop": "datePublished"})
+        if meta and meta.get("content"):
+            article = article or parse_date(meta["content"])
+        if article is None:
+            t = soup.find("time", class_=re.compile(r"published|entry-date|posted", re.I))
+            if t is not None:
+                article = parse_date(t.get("datetime") or t.get_text(" "))
+        posted = article
+    return posted, closes
+
+
+def age_label(job: Job, now: datetime | None = None) -> str:
+    """'posted today' / 'posted 3 days ago' / 'closes 20 Dec', for alerts ('' if unknown)."""
+    now = now or datetime.now(timezone.utc)
+    parts = []
+    if job.posted and job.posted <= now + timedelta(days=1):
+        days = (now - job.posted).days
+        parts.append("posted today" if days <= 0 else "posted yesterday" if days == 1
+                     else f"posted {days} days ago")
+    if job.closes and job.closes >= now:
+        parts.append(f"closes {job.closes.astimezone(timezone(timedelta(hours=3))):%d %b}")
+    return " · ".join(parts)
+
+
+def too_old(job: Job, now: datetime | None = None) -> str:
+    """Why a job is out of date ('' if it isn't, or if we can't tell)."""
+    now = now or datetime.now(timezone.utc)
+    if job.closes and job.closes < now - timedelta(days=1):
+        return f"closed {job.closes:%d %b %Y}"
+    if MAX_JOB_AGE_DAYS and job.posted and job.posted < now - timedelta(days=MAX_JOB_AGE_DAYS):
+        return f"posted {job.posted:%d %b %Y}, over {MAX_JOB_AGE_DAYS} days ago"
+    return ""
+
+
 # ---------- Parsers ----------------------------------------------------------
 
 def parse_rss(xml_text: str, source: dict) -> list[Job]:
@@ -574,16 +708,18 @@ def parse_rss(xml_text: str, source: dict) -> list[Job]:
         link = clean_text(item.findtext("link", ""))
         desc = item.findtext(content_ns) or item.findtext("description") or ""
         summary = clean_text(BeautifulSoup(desc, "html.parser").get_text(" "))
+        posted = parse_date(item.findtext("pubDate") or item.findtext("{http://purl.org/dc/elements/1.1/}date") or "")
         if title and link:
-            jobs.append(Job(title=title, url=link, source=source["name"], summary=summary))
+            jobs.append(Job(title=title, url=link, source=source["name"], summary=summary, posted=posted))
     for entry in root.iter(f"{atom}entry"):
         title = clean_text(entry.findtext(f"{atom}title", ""))
         link_el = entry.find(f"{atom}link")
         link = link_el.get("href", "") if link_el is not None else ""
         desc = entry.findtext(f"{atom}content") or entry.findtext(f"{atom}summary") or ""
         summary = clean_text(BeautifulSoup(desc, "html.parser").get_text(" "))
+        posted = parse_date(entry.findtext(f"{atom}published") or entry.findtext(f"{atom}updated") or "")
         if title and link:
-            jobs.append(Job(title=title, url=link, source=source["name"], summary=summary))
+            jobs.append(Job(title=title, url=link, source=source["name"], summary=summary, posted=posted))
     return jobs
 
 
@@ -610,7 +746,8 @@ def parse_html_listing(page: str, source: dict) -> list[Job]:
             card_text = clean_text(card.get_text(" ")) if card else ""
             # A huge "card" is really the whole list: don't mix other jobs' text in
             summary = card_text if len(card_text) <= 800 else ""
-            found[key] = Job(title=title, url=url, source=source["name"], summary=summary)
+            found[key] = Job(title=title, url=url, source=source["name"], summary=summary,
+                             posted=posted_from_text(summary))
     return list(found.values())
 
 
@@ -892,7 +1029,8 @@ def send_discord(webhook: str, jobs: list[Job], session: requests.Session, heade
                 "url": j.url,
                 "description": (f"**Employer:** {j.company}\n" if j.company else "")
                                + (f"**Skills:** {', '.join(j.skills)}\n" if j.skills else "")
-                               + f"**Source:** {j.source}",
+                               + f"**Source:** {j.source}"
+                               + (f"\n🗓 {age_label(j)}" if age_label(j) else ""),
                 "color": 0x1F8B4C,
             } for j in batch],
         }
@@ -916,7 +1054,8 @@ def send_telegram(token: str, chat_id: str, jobs: list[Job], session: requests.S
         if j.company:
             skills = f"\n   🏢 {html.escape(j.company)}" + skills
         lines.append(f"• <a href=\"{html.escape(j.url, quote=True)}\">{html.escape(j.title)}</a>"
-                     f"{skills}\n   📍 {html.escape(j.source)}")
+                     f"{skills}\n   📍 {html.escape(j.source)}"
+                     + (f"\n   🗓 {age_label(j)}" if age_label(j) else ""))
     # Telegram: 4096 chars per message; split on job boundaries
     chunks, cur = [], ""
     for line in lines:
@@ -992,6 +1131,8 @@ def pack_message(job: Job, pack: dict, html_mode: bool) -> str:
     role = pack.get("role") or job.title
     lines = [b(e(f"📄 Application pack: {role}" + (f" at {pack['company']}" if pack.get("company") else "")))]
     lines.append(f"🔗 {e(job.url)}")
+    if age_label(job):
+        lines.append(f"🗓 {age_label(job)}")
     lines.append(f"✅ Fit {fit.get('coverage', '?')}% · matched: {e(', '.join(fit.get('matched', [])[:8]) or '–')}")
     if fit.get("gaps"):
         lines.append(f"❌ Not on your CV (never claimed): {e(', '.join(fit['gaps'][:6]))}")
@@ -1175,6 +1316,10 @@ def evaluate(jobs: list[Job], fetcher: Fetcher, state: dict, fetch_details: bool
             page = fetcher.get(job.url)
             if page:
                 text += " " + extract_main_text(page)
+                posted, closes = page_dates(page)
+                if posted and not job.posted:
+                    job.posted = posted
+                job.closes = job.closes or closes
         elif fetch_details:
             log.debug("Detail budget used up; judging %r on listing text only", job.title)
         texts[job.key] = text
@@ -1187,7 +1332,17 @@ def evaluate(jobs: list[Job], fetcher: Fetcher, state: dict, fetch_details: bool
                 continue
             if not is_candidate(job, job.src, p):
                 continue
+            old = too_old(job)                  # date from the feed or listing: no page needed
+            if old:
+                log.info("[%s] SKIP (%s): %s", p.id, old, job.title)
+                cs["rejected"][job.key] = now
+                continue
             text = full_text(job)
+            old = too_old(job)                  # date found on the job page itself
+            if old:
+                log.info("[%s] SKIP (%s): %s", p.id, old, job.title)
+                cs["rejected"][job.key] = now
+                continue
             if p.skip_ebk and requires_ebk(text, p.skip_ebk_even_if_optional):
                 log.info("[%s] SKIP (EBK required): %s", p.id, job.title)
                 cs["rejected"][job.key] = now

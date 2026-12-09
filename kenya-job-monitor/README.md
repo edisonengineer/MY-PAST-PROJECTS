@@ -32,11 +32,12 @@ Search terms are in `SEARCH_TERMS`; the WordPress blogs are in `WORDPRESS_JOB_SI
 
 1. **Collect:** reads each source in `SOURCES`. RSS feeds are parsed directly. For HTML listing pages, job links are found with a URL regex (`link_pattern`), which survives layout changes better than CSS class names.
 2. **Candidate:** the title matches a `ROLE_KEYWORDS` pattern (mechanical, CAD, draughtsman, manufacturing, production/process/maintenance engineer, CNC, ...) or a skill.
-3. **Details:** opens each candidate's job page (up to `MAX_DETAIL_FETCHES` per run) to read the full requirements.
-4. **EBK filter:** skips the job if the text mentions EBK, ERB, the Engineers Board of Kenya or "registered engineer" as a requirement. A sentence like *"EBK registration is an added advantage"* does **not** cause a skip, unless that sentence also says *must/required/mandatory*. Set `SKIP_EBK_EVEN_IF_OPTIONAL = True` to skip every mention.
-5. **Skill filter:** sends the job only if a `SKILL_KEYWORDS` entry matches (SolidWorks, AutoCAD, prototyping, Inventor, Fusion 360, CATIA, Creo, ANSYS, GD&T, CNC, 3D printing, ...). Set `REQUIRE_SKILL_MATCH = False` to accept any role match.
-6. **No repeats:** stores sent and rejected jobs in `seen_jobs.json` (tracking parameters are stripped from URLs). If alert delivery fails, the matches are retried on the next run.
-7. **Self-check:** if a source returns 0 listings for 3 runs in a row, you get a warning that its URL or `link_pattern` probably needs updating.
+3. **Fresh posts only:** skips adverts posted more than **30 days** ago (`MAX_JOB_AGE_DAYS`; `0` turns it off), and adverts whose closing date has passed. The date comes from the feed (RSS `pubDate`), the listing card (*"3 days ago"*, *"Posted: 12 Nov 2026"*), or the job page (the `datePosted`/`validThrough` that job boards publish for Google, or the blog post's publish date). An advert with no readable date is kept, so nothing is lost when a site hides its dates. Alerts show the date, e.g. 🗓 *posted 3 days ago · closes 20 Dec*.
+4. **Details:** opens each candidate's job page (up to `MAX_DETAIL_FETCHES` per run) to read the full requirements.
+5. **EBK filter:** skips the job if the text mentions EBK, ERB, the Engineers Board of Kenya or "registered engineer" as a requirement. A sentence like *"EBK registration is an added advantage"* does **not** cause a skip, unless that sentence also says *must/required/mandatory*. Set `SKIP_EBK_EVEN_IF_OPTIONAL = True` to skip every mention.
+6. **Skill filter:** sends the job only if a `SKILL_KEYWORDS` entry matches (SolidWorks, AutoCAD, prototyping, Inventor, Fusion 360, CATIA, Creo, ANSYS, GD&T, CNC, 3D printing, ...). Set `REQUIRE_SKILL_MATCH = False` to accept any role match.
+7. **No repeats:** stores sent and rejected jobs in `seen_jobs.json` (tracking parameters are stripped from URLs). If alert delivery fails, the matches are retried on the next run.
+8. **Self-check:** if a source returns 0 listings for 3 runs in a row, you get a warning that its URL or `link_pattern` probably needs updating.
 
 It waits 2 s between requests to the same site, follows `robots.txt`, and retries with backoff.
 
