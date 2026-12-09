@@ -57,6 +57,20 @@ The job-portfolio link comes from `portfolio:` in `content/cv.js`.
 
 **Save job** keeps the job and your choices in this browser (up to 25). **Clear / new job** starts fresh. Saved jobs and your prompt are kept.
 
+## Job alerts on Telegram (optional, for every account)
+
+Below **My CV** there is a **Job alerts on Telegram** card. A visitor picks their field (Mechanical, CAD & manufacturing / Civil & structural / Electrical & electronics / Graphic design), can add extra job titles or tools, ticks whether they are EBK-registered, ticks the agreement, and taps **Get job alerts on Telegram**. A one-time link opens your bot; pressing **Start** connects them. Twice a day the job monitor (`kenya-job-monitor/`) sends them matching jobs, each with a CV, cover letter and email drafted from the CV they saved. Nothing is ever sent to employers.
+
+- **The card only appears once the bot is connected** (below). Before that, nothing changes on the page.
+- **Where it's kept:** the **Job alerts** tab of your Google Sheet (email, field, keywords, EBK, status, Telegram chat and first name, consent date, a short client code). Type `Off` in Status to switch someone off; they can't turn it back on themselves. Deleting a row removes their settings (their CV stays in the CVs tab).
+- **Clients in Telegram:** `/status`, `/pause`, `/resume`, `/stop` (deletes their alert settings). You get a Telegram message for every new client.
+- **The monitor** reads active clients and their CVs from the sheet with the `ALERTS_KEY` secret. It gets a short client code, never an email address, and the run logs show only that code.
+- **Privacy:** the Privacy notice has a "Job alerts on Telegram" section (`cvPrivacyPage` in `tools/build-pages.js`). People agree to it with the tick on the card, so the CV tailor's terms version didn't change.
+
+**Set-up (once):** paste the new `tools/google-sheet-script.gs` into Apps Script and deploy a new version; reload the sheet; menu **Website → Connect the job-alerts Telegram bot** (bot token from @BotFather and your own chat id); put the key it shows in GitHub as the secret `ALERTS_KEY`. Details: `kenya-job-monitor/README.md`, "Clients".
+
+The card's code is `js/cv-alerts.js`; the sheet side is the "Job alerts on Telegram" section of `tools/google-sheet-script.gs`, checked by `node tools/test-cv-sheet.js`.
+
 ## Your website CV (Edison's "master CV")
 
 When you choose *the website CV*, the tailor never has its own copy of your CV. `node tools/build-pages.js` (run automatically by GitHub after every edit and every sheet sync) builds `js/cv-master.js` from:

@@ -41,6 +41,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           # Client profiles (optional): python job_monitor.py --export-clients
           CLIENTS_JSON: ${{ secrets.CLIENTS_JSON }}
+          # Clients who connect from the website's CV tailor (key from the sheet's menu)
+          ALERTS_KEY: ${{ secrets.ALERTS_KEY }}
       - uses: actions/cache/save@v4
         if: always()
         with:

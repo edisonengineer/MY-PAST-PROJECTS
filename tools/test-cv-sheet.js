@@ -22,7 +22,7 @@ const assert = require('assert');
 
 /* ---------- stand-ins for the Google services the script uses ---------- */
 function makeGoogle() {
-    const sheets = new Map(), cache = new Map(), props = new Map(), mails = [];
+    const sheets = new Map(), cache = new Map(), props = new Map(), mails = [], telegram = [];
     // Formatting calls (widths, colours, validation, ...) don't change data: any unknown method just returns the object
     const loose = (obj) => new Proxy(obj, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? function () { return this; } : undefined) });
     class Range {
@@ -46,8 +46,17 @@ function makeGoogle() {
     const ss = { getSheetByName: (n) => sheets.get(n) || null, insertSheet: (n) => { const s = loose(new Sheet(n)); sheets.set(n, s); return s; } };
     const toBytes = (buf) => Array.from(buf).map((b) => (b > 127 ? b - 256 : b));
     return {
-        sheets, mails,
+        sheets, mails, props, telegram,
         globals: {
+            // Telegram: every call is recorded; getMe / setWebhook / sendMessage all succeed
+            UrlFetchApp: { fetch: (url, o) => {
+                const m = /api\.telegram\.org\/bot([^/]+)\/(\w+)$/.exec(url);
+                if (!m) throw new Error('unexpected fetch ' + url);
+                telegram.push({ token: m[1], method: m[2], body: JSON.parse((o && o.payload) || '{}') });
+                const result = m[2] === 'getMe' ? { username: 'NexusJobsBot' } : true;
+                return { getContentText: () => JSON.stringify({ ok: true, result }) };
+            } },
+            ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) },
             console: { log() {}, error() {}, warn() {} },   // the script's own notices (e.g. new-account alerts) aren't part of this test
             SpreadsheetApp: { getActiveSpreadsheet: () => ss, getActive: () => ss, newDataValidation: () => loose({}) },
             CacheService: { getScriptCache: () => ({ get: (k) => (cache.has(k) ? cache.get(k) : null), put: (k, v) => cache.set(k, String(v)), remove: (k) => cache.delete(k) }) },
@@ -158,6 +167,131 @@ test('a new terms version is recorded', () => {
 test('the CV text is never stored where a spreadsheet formula could run', () => {
     const row = G.sheets.get('CVs').rows.find((r) => r[0] === 'amina@example.com');
     assert.ok(String(row[5]).startsWith('{'));
+});
+
+console.log('\nJob alerts on Telegram');
+const tgPost = (update) => ctx.doPost({ parameter: { tg: G.props.get('TG_WEBHOOK_SECRET') }, postData: { contents: JSON.stringify(update) } });
+let updateId = 1000;
+const say = (chat, text, first) => tgPost({ update_id: ++updateId, message: { chat: { id: chat, type: 'private', first_name: first || 'Amina' }, text } });
+const sent = (chat) => G.telegram.filter((x) => x.method === 'sendMessage' && String(x.body.chat_id) === String(chat));
+const lastTo = (chat) => (sent(chat).pop() || { body: { text: '' } }).body.text;
+const alertRow = (email) => G.sheets.get('Job alerts').rows.find((r) => r[0] === email);
+const list = (key) => post({ action: 'alerts-list', key });
+
+test('before the bot is connected, saving says so (and stores nothing)', () => {
+    assert.strictEqual(post({ action: 'alerts-save', t: amina, field: 'civil', consent: '1' }).error, 'not-set-up');
+    assert.ok(!G.sheets.get('Job alerts') || G.sheets.get('Job alerts').rows.length <= 1);
+});
+// What the menu item does, without the dialogs
+G.props.set('TG_BOT_TOKEN', '123456:' + 'x'.repeat(35));
+G.props.set('TG_BOT_NAME', 'NexusJobsBot');
+G.props.set('TG_OWNER_CHAT', '999');
+ctx.tgSecret_();
+const KEY = ctx.alertsKey_();
+
+test('saving needs a login and the consent tick', () => {
+    assert.strictEqual(post({ action: 'alerts-save', t: 'nope', field: 'civil', consent: '1' }).error, 'login');
+    assert.strictEqual(post({ action: 'alerts-save', t: amina, field: 'civil' }).error, 'consent');
+});
+let link = '';
+test('saving gives a one-time Telegram link; nothing is active yet', () => {
+    const r = post({ action: 'alerts-save', t: amina, field: 'civil', keywords: '=IMPORTXML("x") road design', ebk: '1', consent: '1' });
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.strictEqual(r.alerts.status, 'Waiting');
+    assert.match(r.alerts.link, /^https:\/\/t\.me\/NexusJobsBot\?start=[a-f0-9]{16}$/);
+    link = r.alerts.link;
+    const row = alertRow('amina@example.com');
+    assert.ok(row[2].startsWith("'="), 'keywords could run as a formula');
+    assert.match(row[10], /^a[a-f0-9]{7}$/);
+    assert.deepStrictEqual(list(KEY).clients, []);
+});
+test('the monitor needs the right key', () => {
+    assert.strictEqual(list('wrong').error, 'key');
+    assert.strictEqual(list('').error, 'key');
+    assert.strictEqual(get({ action: 'alerts-list', key: KEY }).ok, undefined, 'the list must not be readable with a GET');
+});
+test('a wrong secret in the webhook address is ignored', () => {
+    const before = G.telegram.length;
+    ctx.doPost({ parameter: { tg: 'guess' }, postData: { contents: JSON.stringify({ update_id: 1, message: { chat: { id: 5, type: 'private' }, text: '/start ' + link.split('=')[1] } }) } });
+    assert.strictEqual(G.telegram.length, before);
+    assert.strictEqual(alertRow('amina@example.com')[4], 'Waiting');
+});
+test('Start in Telegram connects the account, tells the client and you', () => {
+    assert.strictEqual(say(555, '/start ' + link.split('=')[1]), undefined, 'Telegram calls must get no answer body');
+    const row = alertRow('amina@example.com');
+    assert.deepStrictEqual([row[4], row[5], row[6], row[7]], ['Active', '555', 'Amina', '']);
+    assert.match(lastTo(555), /Connected/);
+    assert.doesNotMatch(lastTo(555), /EBK registration are skipped/, 'she said she is EBK-registered');
+    assert.match(lastTo(999), /amina@example\.com/);
+    assert.strictEqual(get({ action: 'alerts-get', t: amina }).alerts.connected, true);
+});
+test('the same update delivered twice is handled once', () => {
+    const update = { update_id: 4242, message: { chat: { id: 555, type: 'private' }, text: '/status' } };
+    const n = sent(555).length;
+    tgPost(update); tgPost(update);
+    assert.strictEqual(sent(555).length, n + 1);
+});
+test('the link works only once', () => {
+    say(777, '/start ' + link.split('=')[1], 'Someone');
+    assert.match(lastTo(777), /expired or was already used/);
+    assert.strictEqual(alertRow('amina@example.com')[5], '555');
+});
+test('the monitor gets active clients with their CV, but no email address', () => {
+    const r = list(KEY);
+    assert.strictEqual(r.clients.length, 1);
+    const c = r.clients[0];
+    assert.deepStrictEqual([c.field, c.ebk, c.chat_id], ['civil', true, '555']);
+    assert.match(c.keywords, /road design/);
+    assert.deepStrictEqual(c.cv, cv);
+    // Her CV carries her own email (it belongs on her CV); nothing else identifies her
+    assert.ok(!JSON.stringify(Object.assign({}, c, { cv: null })).includes('amina@example.com'), 'an email address was sent to the monitor');
+});
+test('/pause and /resume', () => {
+    say(555, '/pause');
+    assert.strictEqual(alertRow('amina@example.com')[4], 'Paused');
+    assert.deepStrictEqual(list(KEY).clients, []);
+    say(555, '/resume');
+    assert.strictEqual(alertRow('amina@example.com')[4], 'Active');
+});
+test('Off in the sheet wins: the client cannot turn it back on', () => {
+    alertRow('amina@example.com')[4] = 'Off';
+    say(555, '/resume');
+    assert.strictEqual(alertRow('amina@example.com')[4], 'Off');
+    assert.strictEqual(post({ action: 'alerts-save', t: amina, field: 'civil', consent: '1' }).error, 'off');
+    assert.deepStrictEqual(list(KEY).clients, []);
+    alertRow('amina@example.com')[4] = 'Active';
+});
+test('a blocked account gets no alerts', () => {
+    const acc = G.sheets.get('Accounts').rows.find((r) => r[0] === 'amina@example.com');
+    acc[5] = 'Blocked';
+    assert.deepStrictEqual(list(KEY).clients, []);
+    acc[5] = 'Active';
+});
+test('a stranger messaging the bot is pointed to the CV tailor', () => {
+    say(888, 'hello', 'Stranger');
+    assert.match(lastTo(888), /cv-tailor/);
+    say(888, '/start');
+    assert.match(lastTo(888), /Get job alerts on Telegram/);
+});
+test('group chats are ignored', () => {
+    const n = G.telegram.length;
+    tgPost({ update_id: 9001, message: { chat: { id: -100, type: 'group' }, text: '/start ' } });
+    assert.strictEqual(G.telegram.length, n);
+});
+test('changing the field keeps the connection; /stop deletes the settings', () => {
+    const r = post({ action: 'alerts-save', t: amina, field: 'electrical', consent: '1' });
+    assert.ok(r.ok && r.alerts.status === 'Active' && r.alerts.link === '' && r.alerts.field === 'electrical');
+    say(555, '/stop');
+    assert.ok(!alertRow('amina@example.com'));
+    assert.strictEqual(get({ action: 'alerts-get', t: amina }).alerts, null);
+    assert.deepStrictEqual(get({ action: 'cv-get', t: amina }).cv, cv, '/stop must not delete the CV');
+});
+test('turning alerts off on the website deletes the row and tells Telegram', () => {
+    const r = post({ action: 'alerts-save', t: amina, field: 'mechanical', consent: '1' });
+    say(556, '/start ' + r.alerts.link.split('=')[1]);
+    assert.ok(post({ action: 'alerts-delete', t: amina }).ok);
+    assert.ok(!alertRow('amina@example.com'));
+    assert.match(lastTo(556), /turned off/);
 });
 
 console.log('\n' + passed + ' passed, ' + failures.length + ' failed.');

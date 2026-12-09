@@ -185,6 +185,16 @@
 <h2>Keeping it safe</h2>
 <p>You log in with a one-time code sent to your email, sessions end after 30 days, data travels over encrypted connections (HTTPS), and only your login can read your CV from the website. No system is completely secure, so please leave out information employers don't need (such as your ID number, date of birth or bank details), and log out on shared computers.</p>
 
+<h2 id="job-alerts">Job alerts on Telegram (optional)</h2>
+<p>Only if you turn them on in the CV tailor and tick the agreement there:</p>
+<ul>
+<li><strong>What we keep:</strong> your field, any extra keywords, whether you are EBK-registered, your Telegram chat number and first name (from Telegram, when you press Start), the status of your alerts and when you agreed. They are kept in the same Google Sheet as your account, in a "Job alerts" tab.</li>
+<li><strong>How it works:</strong> twice a day our job monitor (a program that runs on GitHub's servers, provided by Microsoft) collects public job adverts from Kenyan job sites, picks the ones that match your settings, and drafts a CV, cover letter and email for them from your saved CV. It receives your CV and settings with a short code instead of your email address, and doesn't keep your CV after the run. It remembers which jobs it already sent you, so you don't get them twice.</li>
+<li><strong>Telegram:</strong> the jobs and drafts are sent to you by our Telegram bot. Telegram keeps them in your chat, under Telegram's own privacy policy.</li>
+<li><strong>Nothing is sent to employers.</strong> You decide what to send, after checking it.</li>
+<li><strong>Stopping:</strong> send /stop to the bot, or tap "Turn off job alerts" in the CV tailor. Your alert settings are deleted straight away (backup copies within 8 weeks); your CV stays in your account until you delete it. You can also pause and resume with /pause and /resume.</li>
+</ul>
+
 <h2>AI assistants</h2>
 <p>The CV tailor does not send your data to any AI service. If you copy its prompt into an AI assistant yourself, that service's privacy policy applies to what you paste there.</p>
 

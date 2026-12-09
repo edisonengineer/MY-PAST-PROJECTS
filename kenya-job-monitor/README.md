@@ -32,11 +32,12 @@ Search terms are in `SEARCH_TERMS`; the WordPress blogs are in `WORDPRESS_JOB_SI
 
 1. **Collect:** reads each source in `SOURCES`. RSS feeds are parsed directly. For HTML listing pages, job links are found with a URL regex (`link_pattern`), which survives layout changes better than CSS class names.
 2. **Candidate:** the title matches a `ROLE_KEYWORDS` pattern (mechanical, CAD, draughtsman, manufacturing, production/process/maintenance engineer, CNC, ...) or a skill.
-3. **Details:** opens each candidate's job page (up to `MAX_DETAIL_FETCHES` per run) to read the full requirements.
-4. **EBK filter:** skips the job if the text mentions EBK, ERB, the Engineers Board of Kenya or "registered engineer" as a requirement. A sentence like *"EBK registration is an added advantage"* does **not** cause a skip, unless that sentence also says *must/required/mandatory*. Set `SKIP_EBK_EVEN_IF_OPTIONAL = True` to skip every mention.
-5. **Skill filter:** sends the job only if a `SKILL_KEYWORDS` entry matches (SolidWorks, AutoCAD, prototyping, Inventor, Fusion 360, CATIA, Creo, ANSYS, GD&T, CNC, 3D printing, ...). Set `REQUIRE_SKILL_MATCH = False` to accept any role match.
-6. **No repeats:** stores sent and rejected jobs in `seen_jobs.json` (tracking parameters are stripped from URLs). If alert delivery fails, the matches are retried on the next run.
-7. **Self-check:** if a source returns 0 listings for 3 runs in a row, you get a warning that its URL or `link_pattern` probably needs updating.
+3. **Fresh posts only:** skips adverts posted more than **30 days** ago (`MAX_JOB_AGE_DAYS`; `0` turns it off), and adverts whose closing date has passed. The date comes from the feed (RSS `pubDate`), the listing card (*"3 days ago"*, *"Posted: 12 Nov 2026"*), or the job page (the `datePosted`/`validThrough` that job boards publish for Google, or the blog post's publish date). An advert with no readable date is kept, so nothing is lost when a site hides its dates. Alerts show the date, e.g. 🗓 *posted 3 days ago · closes 20 Dec*.
+4. **Details:** opens each candidate's job page (up to `MAX_DETAIL_FETCHES` per run) to read the full requirements.
+5. **EBK filter:** skips the job if the text mentions EBK, ERB, the Engineers Board of Kenya or "registered engineer" as a requirement. A sentence like *"EBK registration is an added advantage"* does **not** cause a skip, unless that sentence also says *must/required/mandatory*. Set `SKIP_EBK_EVEN_IF_OPTIONAL = True` to skip every mention.
+6. **Skill filter:** sends the job only if a `SKILL_KEYWORDS` entry matches (SolidWorks, AutoCAD, prototyping, Inventor, Fusion 360, CATIA, Creo, ANSYS, GD&T, CNC, 3D printing, ...). Set `REQUIRE_SKILL_MATCH = False` to accept any role match.
+7. **No repeats:** stores sent and rejected jobs in `seen_jobs.json` (tracking parameters are stripped from URLs). If alert delivery fails, the matches are retried on the next run.
+8. **Self-check:** if a source returns 0 listings for 3 runs in a row, you get a warning that its URL or `link_pattern` probably needs updating.
 
 It waits 2 s between requests to the same site, follows `robots.txt`, and retries with backoff.
 
@@ -59,11 +60,25 @@ You review each pack and send it yourself; nothing is ever sent to an employer a
 
 ## Clients (multi-user)
 
-The monitor can run for you **and** for clients (e.g. your trainees) in the same run. The job sites are checked once, each job page is opened once, and every listing is matched against each person's own filters. Each person gets their own alerts and their own application packs built from **their** CV.
+The monitor can run for you **and** for clients (e.g. your trainees) in the same run: clients who connect themselves from your website, and any you add by hand. The job sites are checked once, each job page is opened once, and every listing is matched against each person's own filters. Each person gets their own alerts and their own application packs built from **their** CV.
 
 **With no client profiles, nothing changes:** it runs for you alone, with the settings at the top of `job_monitor.py` and the chat in `TELEGRAM_CHAT_ID`. Once you add clients, you stay in as profile `me` (and you alone get the "source is broken" warnings).
 
-### Adding a client
+### Easiest: clients connect themselves on your website
+
+A trainee logs in to your **CV tailor**, saves their CV, picks their field (mechanical, civil, electrical or graphic design), adds any extra job titles or tools, and taps **Get job alerts on Telegram**. Telegram opens; they press **Start**. That's it: from the next run they get their own jobs and application packs built from their CV. You get a Telegram message for each new client, and can switch anyone off by typing `Off` in their Status in the Sheet's **Job alerts** tab. Clients use `/pause`, `/resume`, `/status` and `/stop` in Telegram.
+
+**One-time set-up (about 5 minutes):**
+1. Merge the pull request (the website gets the new card; it stays hidden until step 3 is done).
+2. Open your Google Sheet → **Extensions → Apps Script**. Select everything, paste the whole of `tools/google-sheet-script.gs`, and save. Then **Deploy → Manage deployments → pencil icon → Version: New version → Deploy**.
+3. Reload the Sheet. Menu **Website → Connect the job-alerts Telegram bot**: paste your bot token (from @BotFather) and your own chat id. It connects the bot and shows a key.
+4. On GitHub: **Settings → Secrets and variables → Actions → New repository secret**, name `ALERTS_KEY`, value: that key.
+
+Notes: once the bot is connected to the Sheet, the `getUpdates` link no longer shows messages (the Sheet receives them instead); you don't need it any more. Website clients are identified by a short code (like `a1b2c3d4`) in the run logs, never by name or email. If you connect your own Telegram on the website too, you won't get alerts twice: the monitor skips a website client whose chat is already set up.
+
+### Adding a client by hand
+For anyone who doesn't use the website:
+
 1. **Their CV:** they open your CV tailor, fill in **My CV**, and click **Download backup**. They send you the `.json` file. (No CV = alerts only, no packs.)
 2. **Their Telegram chat id:** they message your bot, then you open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy their `"chat":{"id":...}`. All clients use your one bot (`TELEGRAM_BOT_TOKEN`).
 3. **Their profile:** copy `clients.example/c01.json` to `clients/c02.json` (the `clients/` folder is git-ignored) and put their CV file next to it. Fields:

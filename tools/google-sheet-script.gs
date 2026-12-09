@@ -41,6 +41,8 @@
    CVS tab: the CV each account saved in the website's CV tailor (cv-tailor/),
    and when they accepted its terms. Only that person can read it from the
    website. To delete someone's CV (if they ask), delete their row.
+   JOB ALERTS tab: people who asked for job alerts on Telegram from the CV
+   tailor. Type Off in Status to switch one off. Set-up: see "Job alerts".
 
    PRICING, CERTIFICATES, COURSES and RECORDINGS tabs: the website's
    packages and prices, certificates, training courses and webinar videos.
@@ -164,6 +166,7 @@ const clean_ = (v, max) => noFormula_(String(v || '').replace(/[\u0000-\u001f<>]
 
 function doPost(e) {
   const p = (e && e.parameter) || {};
+  if (p.tg) { telegramUpdate_(e); return; }                         // Telegram: your job-alerts bot (returns nothing on purpose)
   if (p.cb || p.mpesa) return out_(mpesaCallback_(e));               // Safaricom: result of an M-Pesa prompt
   if (p.botcheck) return out_({ ok: true });                       // bots fill the hidden box
   if (p.action === 'brief') return out_(brief_(p));
@@ -177,6 +180,8 @@ function doPost(e) {
   if (p.action === 'pro') return out_(proRequest_(p));
   if (p.action === 'account-result' || p.action === 'account-update') return out_(accountPost_(p));
   if (p.action === 'cv-save' || p.action === 'cv-terms' || p.action === 'cv-delete') return out_(cvPost_(p));
+  if (p.action === 'alerts-save' || p.action === 'alerts-delete') return out_(alertsPost_(p));
+  if (p.action === 'alerts-list') return out_(alertsList_(p));
   const name = clean_(p.name, 80);
   const text = clean_(p.text, 1500);
   const rating = Math.round(Number(p.rating));
@@ -2479,6 +2484,7 @@ function setup() {
   accounts_();
   examResults_();
   cvs_();
+  jobAlerts_();
   const p = projects_();
   if (!p.getRange(1, 12).getValue()) p.getRange(1, 12).setValue('Client email').setFontWeight('bold');
   if (!p.getRange(1, 13).getValue()) p.getRange(1, 13, 1, 2).setValues([[PHEAD[12], PHEAD[13]]]).setFontWeight('bold');
@@ -2562,6 +2568,7 @@ function onOpen() {
     .addItem('Announce new classes now', 'announceClassesNow')
     .addItem('Test the M-Pesa connection', 'mpesaTest')
     .addItem('Send a test M-Pesa prompt to my phone', 'mpesaTestPrompt')
+    .addItem('Connect the job-alerts Telegram bot', 'connectAlertsBot')
     .addSeparator()
     .addItem('Set up / repair (run after updating the script)', 'setup')
     .addToUi();
@@ -3616,6 +3623,242 @@ function cvPost_(p) {
   }
 }
 
+/* ---------- Job alerts on Telegram (CV tailor → your Telegram bot → the job monitor) ----------
+   A logged-in visitor picks their field in the CV tailor and taps "Get job alerts on Telegram".
+   That opens your bot with a one-time code; pressing Start links their Telegram to their account.
+   The job monitor (kenya-job-monitor/ on GitHub) asks this script for the active clients twice a
+   day, with a secret key, and sends each their matching jobs and application packs from their CV.
+
+   JOB ALERTS tab: one row per account. Type  Off  in Status to switch someone off (they can't turn
+   it back on themselves). Delete the row to remove their settings (their CV stays in the CVs tab).
+   Clients control their own alerts in Telegram: /pause, /resume, /status, /stop.
+
+   SET-UP (once): update the script, Deploy → Manage deployments → New version, then menu
+   Website → "Connect the job-alerts Telegram bot". It asks for the bot token (from @BotFather)
+   and your own chat id, connects the bot to this script, and shows the key for GitHub. */
+const ALERTS = 'Job alerts';
+const ALHEAD = ['Email', 'Field', 'Extra keywords', 'EBK registered', 'Status (Waiting / Active / Paused / Off)', 'Telegram chat (automatic)',
+  'Telegram name (automatic)', 'Link code (automatic)', 'Consent given', 'Updated', 'Client code (automatic)', 'Notes'];
+const ALERT_FIELDS = { mechanical: 'Mechanical, CAD & manufacturing', civil: 'Civil & structural', electrical: 'Electrical & electronics', graphic: 'Graphic design' };
+const CV_TAILOR_PAGE = SITE_URL + 'cv-tailor/';
+function jobAlerts_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(ALERTS);
+  if (sh) return sh;
+  sh = ss.insertSheet(ALERTS);
+  sh.appendRow(ALHEAD);
+  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, ALHEAD.length).setFontWeight('bold').setWrap(true);
+  sh.getRange('E2:E3000').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Waiting', 'Active', 'Paused', 'Off'], true).build());
+  sh.getRange('F2:F3000').setNumberFormat('@');
+  sh.getRange('I2:J3000').setNumberFormat('d mmm yyyy, HH:mm');
+  [220, 170, 220, 90, 130, 130, 140, 120, 140, 140, 110, 200].forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  return sh;
+}
+const tgProps_ = () => PropertiesService.getScriptProperties();
+const tgToken_ = () => String(tgProps_().getProperty('TG_BOT_TOKEN') || '').trim();
+function tgSecret_() {
+  const p = tgProps_();
+  let s = p.getProperty('TG_WEBHOOK_SECRET');
+  if (!s) { s = Utilities.getUuid().replace(/-/g, ''); p.setProperty('TG_WEBHOOK_SECRET', s); }
+  return s;
+}
+function alertsKey_() {
+  const p = tgProps_();
+  let s = p.getProperty('ALERTS_KEY');
+  if (!s) { s = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''); p.setProperty('ALERTS_KEY', s); }
+  return s;
+}
+// Short code for logs and the monitor: never the email itself
+const alertCode_ = (email) => 'a' + hex_(Utilities.computeHmacSha256Signature('alerts|' + email, acctSecret_())).slice(0, 7);
+function tgCall_(method, payload) {
+  const token = tgToken_();
+  if (!token) throw new Error('The Telegram bot is not connected (menu Website → Connect the job-alerts Telegram bot).');
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, {
+    method: 'post', contentType: 'application/json', payload: JSON.stringify(payload || {}), muteHttpExceptions: true });
+  let body = {};
+  try { body = JSON.parse(res.getContentText()); } catch (err) { body = {}; }
+  return body;
+}
+function tgSend_(chat, text) {
+  try { return tgCall_('sendMessage', { chat_id: chat, text: text, parse_mode: 'HTML', disable_web_page_preview: true }).ok === true; }
+  catch (err) { console.error('telegram: ' + err); return false; }
+}
+function alertRows_() {
+  const sh = jobAlerts_();
+  return { sh: sh, rows: sh.getDataRange().getValues() };
+}
+const alertStatus_ = (r) => String(r[4] || '').trim() || 'Waiting';
+const alertField_ = (v) => (Object.prototype.hasOwnProperty.call(ALERT_FIELDS, v) ? v : 'mechanical');
+function alertView_(r) {
+  const bot = String(tgProps_().getProperty('TG_BOT_NAME') || '');
+  const status = alertStatus_(r), code = String(r[7] || '');
+  return { field: alertField_(String(r[1])), keywords: String(r[2] || ''), ebk: /^yes$/i.test(String(r[3])), status: status,
+    connected: !!String(r[5] || ''), link: status === 'Waiting' && code && bot ? 'https://t.me/' + bot + '?start=' + code : '' };
+}
+// From the CV tailor: your alert settings
+function alertsGet_(q) {
+  const a = acctFromToken_(q.t);
+  if (!a) return { ok: false, error: 'login' };
+  if (cvBusy_(a.email, 'alerts-get', 300)) return { ok: false, error: 'busy' };
+  const { rows } = alertRows_();
+  const r = rows.find((x, k) => k > 0 && String(x[0]).trim().toLowerCase() === a.email);
+  return { ok: true, ready: !!tgToken_(), alerts: r ? alertView_(r) : null };
+}
+// From the CV tailor: save settings (and get the one-time Telegram link), or delete them
+function alertsPost_(p) {
+  const a = acctFromToken_(p.t);
+  if (!a) return { ok: false, error: 'login' };
+  if (cvBusy_(a.email, 'alerts-post', 60)) return { ok: false, error: 'busy' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const { sh, rows } = alertRows_();
+    const i = rows.findIndex((x, k) => k > 0 && String(x[0]).trim().toLowerCase() === a.email);
+    if (p.action === 'alerts-delete') {
+      if (i > 0) {
+        const chat = String(rows[i][5] || '');
+        sh.deleteRow(i + 1);
+        if (chat) tgSend_(chat, 'Your job alerts are turned off and your alert settings are deleted. Your CV stays in your CV tailor account until you delete it there.');
+      }
+      return { ok: true };
+    }
+    if (p.action !== 'alerts-save') return { ok: false };
+    if (!tgToken_() || !tgProps_().getProperty('TG_BOT_NAME')) return { ok: false, error: 'not-set-up' };
+    if (String(p.consent) !== '1') return { ok: false, error: 'consent' };
+    if (i > 0 && alertStatus_(rows[i]) === 'Off') return { ok: false, error: 'off' };
+    const field = alertField_(String(p.field || ''));
+    const keywords = clean_(p.keywords, 300);
+    const ebk = String(p.ebk) === '1' ? 'Yes' : 'No';
+    const now = new Date();
+    const code = i > 0 && String(rows[i][5] || '') ? '' : Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+    let row;
+    if (i > 0) {
+      row = rows[i].slice();
+      while (row.length < ALHEAD.length) row.push('');
+      row[1] = field; row[2] = keywords; row[3] = ebk; row[9] = now;
+      if (code) { row[7] = code; row[4] = 'Waiting'; }
+      sh.getRange(i + 1, 1, 1, ALHEAD.length).setValues([row]);
+    } else {
+      row = [a.email, field, keywords, ebk, 'Waiting', '', '', code, now, now, alertCode_(a.email), ''];
+      sh.appendRow(row);
+    }
+    return { ok: true, alerts: alertView_(row) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+// For the job monitor (GitHub): active clients with their CV. Needs the ALERTS_KEY. No emails are sent out.
+function alertsList_(p) {
+  const want = tgProps_().getProperty('ALERTS_KEY');
+  if (!want || String(p.key || '') !== want) return { ok: false, error: 'key' };
+  const cvs = cvs_().getDataRange().getValues();
+  const cvOf = (email) => {
+    const r = cvs.find((x, k) => k > 0 && String(x[0]).trim().toLowerCase() === email);
+    if (!r) return null;
+    try { return JSON.parse(r.slice(5, 5 + CV_PARTS).map((x) => String(x == null ? '' : x)).join('') || 'null'); } catch (err) { return null; }
+  };
+  const blocked = new Set(accounts_().getDataRange().getValues().filter((r, k) => k > 0 && /^blocked$/i.test(String(r[5]).trim())).map((r) => String(r[0]).trim().toLowerCase()));
+  const clients = alertRows_().rows.slice(1).filter((r) => alertStatus_(r) === 'Active' && String(r[5] || '') && !blocked.has(String(r[0]).trim().toLowerCase()))
+    .map((r) => {
+      const email = String(r[0]).trim().toLowerCase();
+      return { id: String(r[10] || alertCode_(email)), field: alertField_(String(r[1])), keywords: String(r[2] || ''),
+        ebk: /^yes$/i.test(String(r[3])), chat_id: String(r[5]), cv: cvOf(email) };
+    });
+  return { ok: true, clients: clients };
+}
+// Telegram → this script (the bot's messages). Returns nothing: Telegram only needs the request to finish.
+function telegramUpdate_(e) {
+  if (String((e.parameter || {}).tg || '') !== tgSecret_()) return;
+  let u = {};
+  try { u = JSON.parse((e.postData && e.postData.contents) || '{}'); } catch (err) { return; }
+  const cache = CacheService.getScriptCache();
+  if (u.update_id != null) {
+    if (cache.get('tg-upd:' + u.update_id)) return;          // Telegram sometimes delivers an update twice
+    cache.put('tg-upd:' + u.update_id, '1', 21600);
+  }
+  const m = u.message;
+  if (!m || !m.chat || m.chat.type !== 'private' || typeof m.text !== 'string') return;
+  const chat = String(m.chat.id), text = m.text.trim();
+  const n = Number(cache.get('tg-n:' + chat) || 0);
+  if (n >= 30) return;                                         // flood protection: 30 messages an hour per chat
+  cache.put('tg-n:' + chat, String(n + 1), 3600);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const { sh, rows } = alertRows_();
+    const mine = rows.map((r, k) => ({ r: r, row: k + 1 })).filter((x) => x.row > 1 && String(x.r[5] || '') === chat);
+    const cmd = (text.match(/^\/(\w+)/) || [])[1] || '';
+    const help = '\n\nCommands: /status · /pause · /resume · /stop';
+    if (cmd === 'start') {
+      const code = text.split(/\s+/)[1] || '';
+      const i = code ? rows.findIndex((r, k) => k > 0 && String(r[7] || '') === code) : -1;
+      if (i > 0) {
+        const name = clean_([m.chat.first_name, m.chat.last_name].filter(Boolean).join(' '), 80);
+        sh.getRange(i + 1, 5, 1, 4).setValues([['Active', chat, name, '']]);
+        sh.getRange(i + 1, 10).setValue(new Date());
+        const field = ALERT_FIELDS[alertField_(String(rows[i][1]))];
+        tgSend_(chat, '✅ <b>Connected!</b> You will get new <b>' + html_(field) + '</b> jobs from Kenyan job sites twice a day (about 07:20 and 17:20), each with a CV, cover letter and email drafted from your saved CV. Always check them before you send anything.' +
+          (/^yes$/i.test(String(rows[i][3])) ? '' : '\n\nJobs that require EBK registration are skipped.') + help);
+        const owner = String(tgProps_().getProperty('TG_OWNER_CHAT') || '');
+        if (owner && owner !== chat) tgSend_(owner, '🆕 New job-alert client: ' + html_(String(rows[i][0])) + ' (' + html_(field) + '). To switch them off, type Off in their Status in the Job alerts tab.');
+      } else if (mine.length) {
+        tgSend_(chat, 'You are already connected. ' + alertSummary_(mine[0].r) + help);
+      } else {
+        tgSend_(chat, (code ? 'That link has expired or was already used. ' : 'Hi! ') + 'To get job alerts, log in to the CV tailor, save your CV, and tap <b>Get job alerts on Telegram</b>:\n' + CV_TAILOR_PAGE);
+      }
+      return;
+    }
+    if (!mine.length) { tgSend_(chat, 'This Telegram is not connected to job alerts yet. Start here: ' + CV_TAILOR_PAGE); return; }
+    if (cmd === 'pause' || cmd === 'resume') {
+      const to = cmd === 'pause' ? 'Paused' : 'Active';
+      mine.filter((x) => alertStatus_(x.r) !== 'Off').forEach((x) => { sh.getRange(x.row, 5).setValue(to); sh.getRange(x.row, 10).setValue(new Date()); });
+      tgSend_(chat, mine.every((x) => alertStatus_(x.r) === 'Off') ? 'Your alerts were switched off by Nexus CAD Studio. Message us if you think that is a mistake.'
+        : cmd === 'pause' ? '⏸ Alerts paused. Send /resume to start them again.' : '▶️ Alerts are back on. New jobs arrive with the next check (about 07:20 or 17:20).');
+      return;
+    }
+    if (cmd === 'stop') {
+      mine.map((x) => x.row).sort((a, b) => b - a).forEach((row) => sh.deleteRow(row));
+      tgSend_(chat, 'Stopped. Your alert settings are deleted. Your CV stays in your CV tailor account until you delete it there. To start again: ' + CV_TAILOR_PAGE);
+      return;
+    }
+    tgSend_(chat, alertSummary_(mine[0].r) + '\n\nTo change your field or keywords, use the CV tailor: ' + CV_TAILOR_PAGE + help);
+  } finally {
+    lock.releaseLock();
+  }
+}
+function alertSummary_(r) {
+  const s = alertStatus_(r);
+  return 'Status: <b>' + html_(s === 'Off' ? 'switched off' : s.toLowerCase()) + '</b> · Field: ' + html_(ALERT_FIELDS[alertField_(String(r[1]))]) +
+    (String(r[2] || '') ? ' · Extra keywords: ' + html_(String(r[2])) : '') + ' · EBK jobs: ' + (/^yes$/i.test(String(r[3])) ? 'included' : 'skipped');
+}
+// Menu: connect the bot (once, after deploying the new version)
+function connectAlertsBot() {
+  const ui = SpreadsheetApp.getUi(), props = tgProps_();
+  const t = ui.prompt('Connect the job-alerts Telegram bot (1/2)', 'Paste your bot token from @BotFather (looks like 123456789:ABC...).' +
+    (tgToken_() ? '\nLeave empty to keep the current one.' : ''), ui.ButtonSet.OK_CANCEL);
+  if (t.getSelectedButton() !== ui.Button.OK) return;
+  const token = t.getResponseText().trim();
+  if (token) {
+    if (!/^\d+:[\w-]{30,}$/.test(token)) { ui.alert('That does not look like a bot token. Copy it again from @BotFather.'); return; }
+    props.setProperty('TG_BOT_TOKEN', token);
+  }
+  const me = tgCall_('getMe', {});
+  if (!me.ok) { ui.alert('Telegram did not accept the token', JSON.stringify(me), ui.ButtonSet.OK); return; }
+  props.setProperty('TG_BOT_NAME', me.result.username);
+  const o = ui.prompt('Connect the job-alerts Telegram bot (2/2)', 'Your own Telegram chat id, for "new client" notices (the number you put in GitHub as TELEGRAM_CHAT_ID).' +
+    (props.getProperty('TG_OWNER_CHAT') ? '\nLeave empty to keep ' + props.getProperty('TG_OWNER_CHAT') + '.' : ''), ui.ButtonSet.OK_CANCEL);
+  if (o.getSelectedButton() !== ui.Button.OK) return;
+  const owner = o.getResponseText().replace(/[^\d-]/g, '');
+  if (owner) props.setProperty('TG_OWNER_CHAT', owner);
+  jobAlerts_();
+  const url = (ScriptApp.getService().getUrl() || WEB_APP_URL).replace(/\/dev$/, '/exec') + '?tg=' + tgSecret_();
+  const hook = tgCall_('setWebhook', { url: url, allowed_updates: ['message'], drop_pending_updates: true });
+  if (!hook.ok) { ui.alert('Telegram could not reach this script', JSON.stringify(hook) + '\n\nDid you deploy a new version first (Deploy → Manage deployments → New version)?', ui.ButtonSet.OK); return; }
+  ui.alert('Job alerts bot connected ✅', 'Bot: @' + me.result.username + '\n\nLast step, on GitHub (repository Settings → Secrets and variables → Actions → New repository secret):\n\n' +
+    'Name:  ALERTS_KEY\nValue:  ' + alertsKey_() + '\n\nThe job monitor then picks up everyone who connects, at its next run. Clients start from: ' + CV_TAILOR_PAGE, ui.ButtonSet.OK);
+}
+
 function doGet(e) {
   const q = (e && e.parameter) || {};
   if (q.action === 'track') return out_(track_(q.ref));
@@ -3634,6 +3877,7 @@ function doGet(e) {
   if (q.action === 'login') return out_(loginVerify_(q));
   if (q.action === 'account') return out_(accountGet_(q));
   if (q.action === 'cv-get') return out_(cvGet_(q));
+  if (q.action === 'alerts-get') return out_(alertsGet_(q));
   if (q.action === 'pay-info') return out_(payInfo_(q.ref));
   return out_(reviews_());
 }
