@@ -352,7 +352,7 @@ QUIET_SOURCE_WARN_RUNS = 3     # warn when a source yields 0 links this many run
 APPLICATION_PACKS = True
 MAX_PACKS_PER_RUN = 8          # the rest still get the normal alert
 PACK_SCRIPT = BASE_DIR / "application_pack.js"
-CV_TAILOR_URL = "https://edisonengineer.github.io/MY-PAST-PROJECTS/cv-tailor/"
+CV_TAILOR_URL = "https://nexuscadstudio.github.io/cv-tailor/"
 
 # Clients (multi-user). Profiles are read from the CLIENTS_JSON environment
 # variable (e.g. a GitHub secret) or from the CLIENTS_DIR folder (default:
