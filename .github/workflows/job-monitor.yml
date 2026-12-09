@@ -1,0 +1,40 @@
+# Daily Kenya mechanical/CAD job monitor (kenya-job-monitor/job_monitor.py).
+# Needs repository secrets DISCORD_WEBHOOK_URL and/or TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID
+# (Settings > Secrets and variables > Actions).
+name: Kenya job monitor
+on:
+  schedule:
+    - cron: "17 4 * * *"      # 04:17 UTC = 07:17 Nairobi (EAT, UTC+3), daily
+  workflow_dispatch: {}        # "Run workflow" button for manual runs
+concurrency: job-monitor
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: kenya-job-monitor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: kenya-job-monitor/requirements.txt
+      - run: pip install -r requirements.txt
+      # Remember which jobs were already alerted between runs
+      - uses: actions/cache/restore@v4
+        with:
+          path: kenya-job-monitor/seen_jobs.json
+          key: seen-jobs-${{ github.run_id }}
+          restore-keys: seen-jobs-
+      - run: python job_monitor.py
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: kenya-job-monitor/seen_jobs.json
+          key: seen-jobs-${{ github.run_id }}

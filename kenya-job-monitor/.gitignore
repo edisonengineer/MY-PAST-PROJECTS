@@ -1,0 +1,5 @@
+.env
+seen_jobs.json
+.seen_*.json
+job_monitor.log*
+__pycache__/
