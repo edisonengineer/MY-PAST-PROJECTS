@@ -102,7 +102,7 @@ python job_monitor.py                # real run
 
 GitHub-hosted runners have no site allowlist, and a once-a-day run fits easily within the free minutes.
 
-The workflow is at `.github/workflows/job-monitor.yml` and runs daily at 04:17 UTC (07:17 Nairobi time). It only runs on schedule once it is on the repository's default branch.
+The workflow is at `.github/workflows/job-monitor.yml` and runs twice a day, at 04:17 and 14:17 UTC (07:17 and 17:17 Nairobi time). It only runs on schedule once it is on the repository's default branch.
 
 1. Merge it into the default branch.
 2. Add the repository secrets `DISCORD_WEBHOOK_URL` and/or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
