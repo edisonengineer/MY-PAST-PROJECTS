@@ -175,6 +175,7 @@ The workflow is at `.github/workflows/job-monitor.yml` and runs twice a day, at 
 1. Merge it into the default branch.
 2. Add the repository secrets `DISCORD_WEBHOOK_URL` and/or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 3. Use **Actions → Kenya job monitor → Run workflow** to test it. `seen_jobs.json` is kept between runs in the Actions cache.
+4. To see what an alert with its application pack looks like, choose **Run workflow → mode: sample**. It sends you one alert with the tailored CV, cover letter and email, built from a real recent advert (or a built-in example advert if none matches), and remembers nothing. Locally: `python job_monitor.py --sample-pack` (add `--client c01` to send it to a client).
 
 Notes: GitHub can delay scheduled runs at busy times. In a public repo, scheduled workflows are paused after 60 days with no repository activity; re-enable them in the Actions tab.
 

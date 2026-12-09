@@ -1383,10 +1383,53 @@ def export_clients() -> int:
     return 0 if size <= 48 * 1024 else 1
 
 
+SAMPLE_ADVERT = Job(
+    title="Mechanical Design Engineer (SAMPLE ADVERT)",
+    url="https://example.com/sample-mechanical-design-engineer",
+    source="built-in sample advert",
+    company="Sample Manufacturing Ltd",
+    summary="",
+    text=("Mechanical Design Engineer (SAMPLE ADVERT). Sample Manufacturing Ltd, Nairobi. "
+          "We design and fabricate food-processing machinery and steel structures. "
+          "Responsibilities: produce 3D models and detailed 2D manufacturing drawings in SolidWorks and AutoCAD; "
+          "apply GD&T and prepare bills of materials; build and test prototypes with the workshop; "
+          "run basic FEA checks on frames and brackets; support CNC machining and sheet-metal fabrication; "
+          "improve designs for manufacturability and cost. "
+          "Requirements: BSc/BEng in Mechanical Engineering or related; 1-3 years in mechanical design; "
+          "strong SolidWorks and AutoCAD; experience with prototyping and 3D printing; good communication. "
+          "Registration with EBK is an added advantage. "
+          "Apply by sending your CV and cover letter to careers@example.com before 31 December 2026."),
+)
+
+
+def sample_pack(fetcher: "Fetcher", profile: Profile) -> int:
+    """Send one sample alert + application pack to profile: the best recent real match (even if it
+    was sent before), else SAMPLE_ADVERT. Remembers nothing."""
+    log.info("[%s] Sample pack: looking for a recent real advert that matches", profile.id)
+    state = {"source_empty_runs": {}, "clients": {}}
+    quick = [s for s in SOURCES if "search" not in s["name"].lower()]
+    jobs, _ = collect(fetcher, state, quick)
+    candidates = [j for j in jobs if is_candidate(j, j.src, profile) and not too_old(j)][:15]
+    found = evaluate(candidates, fetcher, state, True, [profile])[profile.id]
+    found.sort(key=lambda j: (len(j.skills), len(j.text)), reverse=True)
+    if found:
+        job, note = found[0], "a real recent advert (you may have had it already)"
+    else:
+        job = dataclasses.replace(SAMPLE_ADVERT, skills=find_skills(SAMPLE_ADVERT.text, profile.skill_keywords))
+        note = "a made-up example advert (no recent real one matched)"
+    log.info("[%s] Sample pack for: %s (%s)", profile.id, job.title, note)
+    if not notify([job], fetcher.session, f"🧪 SAMPLE alert: how your alerts look. Built from {note}", profile=profile):
+        return 1
+    sent = send_packs([job], fetcher.session, profile=dataclasses.replace(profile, packs=True, max_packs=1))
+    return 0 if sent else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Kenya job monitor (you and your clients)")
     ap.add_argument("--dry-run", action="store_true", help="print matches; send nothing, save nothing")
     ap.add_argument("--test-alert", action="store_true", help="send a test alert to every active profile and exit")
+    ap.add_argument("--sample-pack", action="store_true",
+                    help="send one sample alert with its CV, cover letter and email to you (or --client) and exit; remembers nothing")
     ap.add_argument("--client", help="run for this profile id only (e.g. c01)")
     ap.add_argument("--no-details", action="store_true", help="don't open individual job pages")
     ap.add_argument("--no-packs", action="store_true", help="don't build application packs")
@@ -1408,6 +1451,13 @@ def main(argv: list[str] | None = None) -> int:
             log.error("No active profile with id %r", args.client)
             return 1
     log.info("Profiles: %s", ", ".join(p.id for p in profiles))
+
+    if args.sample_pack:
+        target = next((p for p in profiles if p.id == (args.client or "me")), None) or (profiles[0] if profiles else None)
+        if target is None:
+            log.error("No profile to send the sample to")
+            return 1
+        return sample_pack(fetcher, target)
 
     if args.test_alert:
         demo = Job(title="TEST – your job alerts are connected",

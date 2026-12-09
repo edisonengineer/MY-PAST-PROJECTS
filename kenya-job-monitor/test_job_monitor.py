@@ -548,3 +548,37 @@ class JobAgeTests(unittest.TestCase):
         self.assertIn(jm.Job("", "https://blog.example/closed", "").key, rejected)
         # The old post was judged from the feed date alone: its page was never opened
         self.assertNotIn(mock.call("https://blog.example/old"), fetcher.get.call_args_list)
+
+
+class SamplePackTests(unittest.TestCase):
+    def test_falls_back_to_built_in_advert_and_remembers_nothing(self):
+        sent = {}
+        fetcher = mock.Mock()
+        fetcher.get.return_value = None
+        with mock.patch.object(jm, "SOURCES", [{"name": "Down", "url": "https://down.example/", "type": "html"}]), \
+             mock.patch.object(jm, "notify", lambda jobs, s, header, profile=None: sent.setdefault("alert", (jobs, header)) or True), \
+             mock.patch.object(jm, "send_packs", lambda jobs, s, profile=None: sent.setdefault("pack", (jobs, profile)) and 1), \
+             mock.patch.object(jm, "save_state") as save:
+            self.assertEqual(jm.sample_pack(fetcher, jm.default_profile()), 0)
+            save.assert_not_called()
+        jobs, header = sent["alert"]
+        self.assertIn("SAMPLE", header)
+        self.assertIn("made-up example", header)
+        self.assertEqual(jobs[0].url, jm.SAMPLE_ADVERT.url)
+        self.assertIn("SolidWorks", jobs[0].skills)
+        self.assertEqual(sent["pack"][1].max_packs, 1)
+
+    def test_prefers_a_real_match_even_if_already_seen(self):
+        sent = {}
+        src = {"name": "Feed", "url": "https://feed.example/", "type": "rss"}
+        rss = ('<?xml version="1.0"?><rss version="2.0"><channel><item><title>CAD Draughtsman</title>'
+               '<link>https://b.example/cad</link><description>AutoCAD and SolidWorks drawings. ' + "x " * 450 +
+               '</description></item></channel></rss>')
+        fetcher = mock.Mock()
+        fetcher.get.side_effect = lambda u: rss if u == src["url"] else ""
+        with mock.patch.object(jm, "SOURCES", [src]), \
+             mock.patch.object(jm, "notify", lambda jobs, s, header, profile=None: sent.setdefault("alert", (jobs, header)) or True), \
+             mock.patch.object(jm, "send_packs", lambda jobs, s, profile=None: 1):
+            self.assertEqual(jm.sample_pack(fetcher, jm.default_profile()), 0)
+        self.assertEqual(sent["alert"][0][0].url, "https://b.example/cad")
+        self.assertIn("real recent advert", sent["alert"][1])
