@@ -6,6 +6,7 @@ A daily scraper for Kenyan job portals and career pages. It finds mechanical eng
 |---|---|
 | `job_monitor.py` | The monitor. All settings are in the `CONFIGURATION` block at the top. |
 | `application_pack.js` | Builds the application packs (tailored CV, cover letter, email) with the website's CV tailor. |
+| `clients.example/` | A sample client profile and CV backup (fake data). |
 | `test_job_monitor.py` | Offline tests: `python -m unittest test_job_monitor -v` |
 | `.env.example` | Template for your webhook/bot secrets. |
 | `../.github/workflows/job-monitor.yml` | The daily GitHub Actions schedule (enabled; see below). |
@@ -55,6 +56,42 @@ You review each pack and send it yourself; nothing is ever sent to an employer a
 - Preview without sending: `python job_monitor.py --dry-run --packs-dir packs-preview`.
 - Needs Node.js 18+ and the rest of this repository (the CV data and `js/cv-tailor-core.js`). PDFs need Chrome or Chromium (GitHub's runners have it; set `CHROME_PATH` if yours is elsewhere). Without Chrome the CV and letter are sent as HTML files you can open and print.
 - To change what's on the CV, edit `content/cv.js` (and the projects and certificates) as for the website: the packs use the same data.
+
+## Clients (multi-user)
+
+The monitor can run for you **and** for clients (e.g. your trainees) in the same run. The job sites are checked once, each job page is opened once, and every listing is matched against each person's own filters. Each person gets their own alerts and their own application packs built from **their** CV.
+
+**With no client profiles, nothing changes:** it runs for you alone, with the settings at the top of `job_monitor.py` and the chat in `TELEGRAM_CHAT_ID`. Once you add clients, you stay in as profile `me` (and you alone get the "source is broken" warnings).
+
+### Adding a client
+1. **Their CV:** they open your CV tailor, fill in **My CV**, and click **Download backup**. They send you the `.json` file. (No CV = alerts only, no packs.)
+2. **Their Telegram chat id:** they message your bot, then you open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy their `"chat":{"id":...}`. All clients use your one bot (`TELEGRAM_BOT_TOKEN`).
+3. **Their profile:** copy `clients.example/c01.json` to `clients/c02.json` (the `clients/` folder is git-ignored) and put their CV file next to it. Fields:
+
+| Field | Meaning |
+|---|---|
+| `id` | A short code like `c02`. **Never a name**: ids appear in the (public) GitHub Actions logs. |
+| `name` | For you only; never logged or sent anywhere. |
+| `telegram_chat_id` / `discord_webhook` | Where their alerts go. |
+| `cv` | Their CV tailor backup file name (in the same folder), or `"website"` for your own CV. |
+| `include_default_keywords` | `true` (default) = your mechanical/CAD keywords **plus** theirs. `false` = only theirs (e.g. a civil engineer). |
+| `role_keywords`, `skill_keywords`, `search_terms`, `watch_companies`, `exclude_title_patterns` | Their filters. Plain words are fine (case doesn't matter); regular expressions work too. Their search terms and companies are added to the shared scrape. |
+| `skip_ebk`, `skip_ebk_even_if_optional`, `require_skill_match` | Same meaning as your settings. A registered engineer can set `"skip_ebk": false`. |
+| `application_packs`, `max_packs_per_run` | Packs on/off and how many per run. |
+| `active` | `false` pauses them (their history is kept). |
+
+4. **Test it:** `python job_monitor.py --client c02 --dry-run --packs-dir packs-preview` shows their matches and builds their packs into `packs-preview/c02/` without sending anything. `--test-alert` sends a test message to everyone.
+
+### Running clients on GitHub Actions
+Client profiles and CVs are personal data, so they must never be committed to this public repo. Instead:
+```bash
+python job_monitor.py --export-clients > /tmp/clients.json
+```
+then paste that one line into a repository secret named `CLIENTS_JSON` (Settings → Secrets and variables → Actions). The workflow passes it to the monitor. GitHub limits a secret to 48 KB (about 5–10 clients with CVs); the command warns you if you go over. Update the secret whenever you add or change a client.
+
+This is fine for a free trial with a few people. For paying clients, move the monitor to a small paid server: GitHub's terms don't allow Actions to run a commercial service, and a server can keep the `clients/` folder privately.
+
+**Privacy:** tell clients what you keep (their CV, chat id and filters), why, and that you delete it when they ask. To delete: remove their profile and CV, update the secret, and their history disappears from `seen_jobs.json` after 120 days (or delete their entry under `"clients"` straight away).
 
 ## Quick start (locally)
 

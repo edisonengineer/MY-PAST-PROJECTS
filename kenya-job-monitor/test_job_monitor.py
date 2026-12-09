@@ -1,5 +1,6 @@
 """Offline tests: python -m unittest test_job_monitor -v"""
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -50,6 +51,17 @@ def fake_get(url):
     return LISTING_HTML
 
 
+def setUpModule():
+    # Never pick up real client profiles or secrets while testing
+    patcher = mock.patch.dict(jm.os.environ, {"CLIENTS_JSON": "", "TELEGRAM_CHAT_ID": "", "DISCORD_WEBHOOK_URL": "",
+                                              "TELEGRAM_BOT_TOKEN": ""})
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    d = mock.patch.object(jm, "CLIENTS_DIR", Path(tempfile.mkdtemp()) / "none")
+    d.start()
+    unittest.addModuleCleanup(d.stop)
+
+
 class FilterTests(unittest.TestCase):
     def test_ebk_required_vs_optional(self):
         self.assertTrue(jm.requires_ebk("Must be registered with the Engineers Board of Kenya."))
@@ -90,7 +102,7 @@ class PipelineTest(unittest.TestCase):
         with mock.patch.multiple(jm, SOURCES=sources, STATE_FILE=tmp / "seen.json",
                                  LOG_FILE=tmp / "log.txt", ENV_FILE=tmp / ".env"), \
              mock.patch.object(jm.Fetcher, "get", side_effect=lambda self_url: fake_get(self_url)), \
-             mock.patch.object(jm, "notify", side_effect=lambda jobs, s, h: sent.append(jobs) or True):
+             mock.patch.object(jm, "notify", side_effect=lambda jobs, s, h, **kw: sent.append(jobs) or True):
             self.assertEqual(jm.main([]), 0)
             titles = sorted(j.title for j in sent[0])
             # Mechanical (SolidWorks, EBK optional) + Draughtsman (AutoCAD via RSS) only
@@ -100,8 +112,9 @@ class PipelineTest(unittest.TestCase):
             jm.main([])
             self.assertEqual(sent, [])
         state = json.loads((tmp / "seen.json").read_text())
-        self.assertEqual(len(state["seen"]), 2)
-        self.assertEqual(len(state["rejected"]), 2)  # CAD tech (EBK) + production eng (no skill)
+        me = state["clients"]["me"]
+        self.assertEqual(len(me["seen"]), 2)
+        self.assertEqual(len(me["rejected"]), 2)  # CAD tech (EBK) + production eng (no skill)
 
 
 class BackgroundCoverageTests(unittest.TestCase):
@@ -147,7 +160,7 @@ class BackgroundCoverageTests(unittest.TestCase):
         with mock.patch.multiple(jm, SOURCES=[{"name": "Blog", "type": "rss", "url": "https://b.example/feed/"}],
                                  STATE_FILE=tmp / "s.json"), \
              mock.patch.object(jm.Fetcher, "get", side_effect=lambda u: rss if u.endswith("/feed/") else ""), \
-             mock.patch.object(jm, "notify", side_effect=lambda jobs, s, h: sent.extend(jobs) or True):
+             mock.patch.object(jm, "notify", side_effect=lambda jobs, s, h, **kw: sent.extend(jobs) or True):
             jm.main([])
         self.assertEqual([(j.title, j.company) for j in sent], [("7 Vacancies Open At KenGen", "KenGen")])
 
@@ -265,6 +278,126 @@ class PackMessageTests(unittest.TestCase):
             packs.assert_called_once()
             self.assertEqual([j.title for j in packs.call_args.args[0]], ["CAD Designer"])
             self.assertIn("AutoCAD", packs.call_args.args[0][0].text)
+
+
+CLIENT_CV = {"format": "nexus-cv-tailor", "version": 1, "cv": {
+    "person": {"name": "Sample Client", "title": "Civil Engineer", "location": "Nakuru, Kenya", "phone": "+254 700 000 000"},
+    "summary": "Civil engineering graduate with AutoCAD Civil 3D and site supervision experience.",
+    "experience": [{"role": "Graduate Civil Engineer", "org": "Rift Roads Ltd", "dates": "2025 – Present",
+                    "points": ["Prepared road drawings in AutoCAD Civil 3D.", "Supervised culvert works on site."]}],
+    "education": [{"title": "BSc Civil Engineering", "org": "JKUAT", "dates": "2020 – 2024"}],
+    "skills": ["AutoCAD Civil 3D", "Site supervision"]}}
+
+CIVIL = {"id": "c01", "name": "Sample client", "telegram_chat_id": "111", "cv": CLIENT_CV,
+         "include_default_keywords": False, "role_keywords": ["civil engineer", "site engineer"],
+         "skill_keywords": {"AutoCAD": "auto\\s?cad", "Civil 3D": "civil 3d"},
+         "search_terms": ["civil engineer"], "skip_ebk": False}
+
+
+class ClientProfileTests(unittest.TestCase):
+    def test_profiles_from_env_secret_and_owner_added(self):
+        env = {"CLIENTS_JSON": json.dumps({"clients": [CIVIL, {"id": "Jane Doe", "telegram_chat_id": "1"}]}),
+               "TELEGRAM_CHAT_ID": "999"}
+        with mock.patch.dict(jm.os.environ, env):
+            profiles = jm.load_profiles()
+        self.assertEqual([p.id for p in profiles], ["me", "c01"])     # the bad id (a name) is skipped
+        me, c01 = profiles
+        self.assertEqual((me.chat_id, me.cv, me.admin), ("999", "website", True))
+        self.assertEqual(c01.cv["person"]["name"], "Sample Client")      # backup unwrapped
+        self.assertNotIn("mechanical", " ".join(c01.role_keywords))    # defaults replaced
+        self.assertFalse(c01.admin)
+        self.assertIn("civil engineer", c01.search_terms)
+
+    def test_profiles_from_folder_with_cv_file(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "jane-cv.json").write_text(json.dumps(CLIENT_CV))           # a backup file: not a profile
+        (d / "c01.json").write_text(json.dumps(dict(CIVIL, cv="jane-cv.json")))
+        (d / "c02.json").write_text(json.dumps({"id": "c02", "telegram_chat_id": "222", "active": False}))
+        (d / "c03.json").write_text(json.dumps({"id": "c03", "telegram_chat_id": "333",
+                                                "role_keywords": ["piping (designer|engineer)", "[broken"]}))
+        with mock.patch.object(jm, "CLIENTS_DIR", d):
+            profiles = jm.load_profiles()
+        self.assertEqual([p.id for p in profiles], ["c01", "c03"])     # c02 paused; no "me" without channels
+        self.assertEqual(profiles[0].cv["person"]["name"], "Sample Client")
+        c03 = profiles[1]
+        self.assertIn("mechanical", c03.role_keywords)                   # defaults kept, extras added
+        self.assertIn(re.escape("[broken"), c03.role_keywords)           # invalid regex matched literally
+        self.assertIsNone(c03.cv)                                        # no CV: alerts only, no packs
+
+    def test_old_single_user_state_moves_to_me(self):
+        tmp = Path(tempfile.mkdtemp()) / "seen.json"
+        tmp.write_text(json.dumps({"seen": {"k": {"t": "2026-12-01T00:00:00+00:00"}}, "rejected": {"r": "x"}}))
+        with mock.patch.object(jm, "STATE_FILE", tmp):
+            st = jm.load_state()
+        self.assertEqual(list(st["clients"]["me"]["seen"]), ["k"])
+        self.assertNotIn("seen", st)
+
+
+class MultiUserPipelineTests(unittest.TestCase):
+    RSS = """<rss><channel>
+      <item><title>Mechanical Design Engineer</title><link>https://b.example/mech</link></item>
+      <item><title>Civil Engineer</title><link>https://b.example/civil</link></item>
+      <item><title>Accountant</title><link>https://b.example/acc</link></item>
+    </channel></rss>"""
+    PAGES = {"https://b.example/mech": "<article>SolidWorks and prototyping.</article>",
+             "https://b.example/civil": "<article>AutoCAD Civil 3D. Must be registered with EBK.</article>"}
+
+    def run_main(self, tmp, sent, gets, argv=()):
+        def get(url):
+            gets.append(url)
+            return self.RSS if url.endswith("/feed/") else self.PAGES.get(url, "")
+        env = {"CLIENTS_JSON": json.dumps([CIVIL]), "TELEGRAM_CHAT_ID": "999", "TELEGRAM_BOT_TOKEN": "T"}
+        with mock.patch.dict(jm.os.environ, env), \
+             mock.patch.multiple(jm, SOURCES=[{"name": "B", "type": "rss", "url": "https://b.example/feed/"}],
+                                 STATE_FILE=tmp / "s.json"), \
+             mock.patch.object(jm.Fetcher, "get", side_effect=get), \
+             mock.patch.object(jm, "_search_sources", return_value=[]), \
+             mock.patch.object(jm, "notify", side_effect=lambda jobs, s, h, profile=None: sent.append((profile.id, [j.title for j in jobs])) or True), \
+             mock.patch.object(jm, "send_packs") as packs:
+            jm.main(list(argv))
+        return packs
+
+    def test_each_client_gets_their_own_jobs(self):
+        tmp = Path(tempfile.mkdtemp())
+        sent, gets = [], []
+        packs = self.run_main(tmp, sent, gets)
+        self.assertEqual(sorted(sent), [("c01", ["Civil Engineer"]),            # EBK allowed for c01
+                                        ("me", ["Mechanical Design Engineer"])])
+        self.assertEqual(gets.count("https://b.example/mech"), 1)    # each job page opened once
+        self.assertEqual(gets.count("https://b.example/civil"), 1)
+        self.assertEqual({c.kwargs["profile"].id for c in packs.call_args_list}, {"me", "c01"})
+        # Second run: nothing is repeated, for anyone
+        sent.clear()
+        self.run_main(tmp, sent, [])
+        self.assertEqual(sent, [])
+        st = json.loads((tmp / "s.json").read_text())
+        self.assertEqual(set(st["clients"]), {"me", "c01"})
+        civil = jm.Job(title="", url="https://b.example/civil", source="").key
+        self.assertIn(civil, st["clients"]["c01"]["seen"])
+        self.assertNotIn(civil, st["clients"]["me"]["seen"])
+
+    def test_client_search_terms_join_the_shared_scrape(self):
+        with mock.patch.dict(jm.os.environ, {"CLIENTS_JSON": json.dumps([CIVIL])}), \
+             mock.patch.object(jm, "collect", return_value=([], [])) as collect, \
+             mock.patch.object(jm, "STATE_FILE", Path(tempfile.mkdtemp()) / "s.json"):
+            jm.main(["--dry-run"])
+        names = [s["name"] for s in collect.call_args.args[2]]
+        self.assertIn("BrighterMonday search: civil engineer", names)
+        self.assertEqual(len(names), len(set(names)))
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js not installed")
+class ClientPackTests(unittest.TestCase):
+    def test_pack_uses_the_clients_own_cv(self):
+        job = jm.Job(title="Civil Engineer at Rift Roads Ltd", url="https://x.example/1", source="S",
+                     text="Civil Engineer at Rift Roads Ltd. Requirements: AutoCAD Civil 3D, site supervision. ANSYS a plus.")
+        with tempfile.TemporaryDirectory() as tmp:
+            packs = jm.build_packs([job], Path(tmp), CLIENT_CV["cv"])
+            self.assertEqual(len(packs), 1)
+            self.assertIn("Sample Client", packs[0]["email"]["body"])
+            self.assertNotIn("Edison", packs[0]["email"]["body"])
+            self.assertNotIn("Nexus", packs[0]["email"]["body"])
+            self.assertEqual(len(packs[0]["files"]), 2)
 
 
 if __name__ == "__main__":

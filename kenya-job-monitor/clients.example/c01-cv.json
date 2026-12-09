@@ -1,0 +1,35 @@
+{
+  "format": "nexus-cv-tailor",
+  "version": 1,
+  "cv": {
+    "person": {
+      "name": "Sample Client",
+      "title": "Civil Engineer",
+      "location": "Nakuru, Kenya",
+      "phone": "+254 700 000 000 (sample)"
+    },
+    "summary": "Civil engineering graduate with AutoCAD Civil 3D and site supervision experience.",
+    "experience": [
+      {
+        "role": "Graduate Civil Engineer",
+        "org": "Rift Roads Ltd",
+        "dates": "2025 – Present",
+        "points": [
+          "Prepared road drawings in AutoCAD Civil 3D.",
+          "Supervised culvert works on site."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "title": "BSc Civil Engineering",
+        "org": "JKUAT",
+        "dates": "2020 – 2024"
+      }
+    ],
+    "skills": [
+      "AutoCAD Civil 3D",
+      "Site supervision"
+    ]
+  }
+}

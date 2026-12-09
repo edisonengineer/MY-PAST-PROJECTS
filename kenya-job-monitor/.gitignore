@@ -3,3 +3,6 @@ seen_jobs.json
 .seen_*.json
 job_monitor.log*
 __pycache__/
+# Client profiles and CVs are personal data: never commit them
+clients/
+packs-preview/

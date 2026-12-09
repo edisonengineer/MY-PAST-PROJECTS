@@ -23,6 +23,7 @@ Dependencies: requests, beautifulsoup4  (pip install -r requirements.txt)
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import html
 import json
@@ -113,14 +114,15 @@ def _q(term: str) -> str:
     return term.replace(" ", "+")
 
 
-def _search_sources() -> list[dict]:
+def _search_sources(terms: list[str] | None = None, companies: Iterable[str] | None = None) -> list[dict]:
     """Keyword searches, ordered term by term so consecutive requests hit
     different sites (the per-site politeness delay then overlaps)."""
+    terms = list(SEARCH_TERMS if terms is None else terms)
+    companies = list(WATCH_COMPANIES if companies is None else companies)
     out = []
-    wp_terms = SEARCH_TERMS + list(WATCH_COMPANIES)       # also search blogs for "kengen", "bamburi"
-    for t in dict.fromkeys(SEARCH_TERMS + wp_terms):
+    for t in dict.fromkeys(terms + companies):           # also search blogs for "kengen", "bamburi"
         q = _q(t.lower())
-        if t in SEARCH_TERMS:
+        if t in terms:
             out += [
                 {"name": f"BrighterMonday search: {t}", "type": "html",
                  "url": f"https://www.brightermonday.co.ke/jobs?q={q}",
@@ -348,6 +350,12 @@ MAX_PACKS_PER_RUN = 8          # the rest still get the normal alert
 PACK_SCRIPT = BASE_DIR / "application_pack.js"
 CV_TAILOR_URL = "https://edisonengineer.github.io/MY-PAST-PROJECTS/cv-tailor/"
 
+# Clients (multi-user). Profiles are read from the CLIENTS_JSON environment
+# variable (e.g. a GitHub secret) or from the CLIENTS_DIR folder (default:
+# ./clients, git-ignored). With no profiles, the monitor runs for you alone,
+# exactly as before. See README → "Clients".
+CLIENTS_DIR = Path(os.environ.get("CLIENTS_DIR", BASE_DIR / "clients"))
+
 # =============================================================================
 # Internals
 # =============================================================================
@@ -369,6 +377,40 @@ class Job:
     @property
     def key(self) -> str:
         return hashlib.sha1(normalize_url(self.url).encode()).hexdigest()
+
+
+@dataclass
+class Profile:
+    """Who gets alerts, and what counts as a match for them. Defaults = your own settings above."""
+    id: str
+    name: str = ""                 # for you only; never logged
+    chat_id: str = ""              # Telegram chat (the bot token is shared: TELEGRAM_BOT_TOKEN)
+    discord: str = ""              # optional Discord webhook
+    cv: object = "website"         # "website" = your site's CV; or a raw CV dict (CV tailor backup)
+    role_keywords: list = field(default_factory=list)
+    skill_keywords: dict = field(default_factory=dict)
+    watch_companies: dict = field(default_factory=dict)
+    search_terms: list = field(default_factory=list)
+    exclude_title_patterns: list = field(default_factory=list)
+    require_skill_match: bool = True
+    skip_ebk: bool = True
+    skip_ebk_even_if_optional: bool = False
+    packs: bool = True
+    max_packs: int = 8
+    admin: bool = False            # gets "source is broken" warnings
+    active: bool = True
+
+
+def default_profile(pid: str = "me") -> Profile:
+    """Your own profile, from the settings at the top of this file and the .env channels."""
+    return Profile(
+        id=pid, chat_id=os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
+        discord=os.environ.get("DISCORD_WEBHOOK_URL", "").strip(), cv="website",
+        role_keywords=list(ROLE_KEYWORDS), skill_keywords=dict(SKILL_KEYWORDS),
+        watch_companies=dict(WATCH_COMPANIES), search_terms=list(SEARCH_TERMS),
+        exclude_title_patterns=list(EXCLUDE_TITLE_PATTERNS), require_skill_match=REQUIRE_SKILL_MATCH,
+        skip_ebk=True, skip_ebk_even_if_optional=SKIP_EBK_EVEN_IF_OPTIONAL,
+        packs=APPLICATION_PACKS, max_packs=MAX_PACKS_PER_RUN, admin=True)
 
 
 # ---------- small helpers ----------------------------------------------------
@@ -543,45 +585,143 @@ def extract_main_text(page: str) -> str:
 
 # ---------- Filtering --------------------------------------------------------
 
-def watched_company(text: str) -> str:
-    """Name of the WATCH_COMPANIES employer mentioned in text, or ''."""
-    for name, pat in WATCH_COMPANIES.items():
+def watched_company(text: str, companies: dict | None = None) -> str:
+    """Name of the watched employer mentioned in text, or ''."""
+    for name, pat in (WATCH_COMPANIES if companies is None else companies).items():
         if re.search(pat, text, re.IGNORECASE):
             return name
     return ""
 
 
-def is_candidate(job: Job, source: dict) -> bool:
-    if any_match(EXCLUDE_TITLE_PATTERNS, job.title):
+def is_candidate(job: Job, source: dict, profile: Profile | None = None) -> bool:
+    p = profile or default_profile()
+    if any_match(p.exclude_title_patterns, job.title):
         return False
     if source.get("title_is_role"):
         return True
-    if watched_company(job.title):          # e.g. "13 Vacancies Open At KenGen"
+    if watched_company(job.title, p.watch_companies):   # e.g. "13 Vacancies Open At KenGen"
         return True
-    return any_match(ROLE_KEYWORDS, job.title) or any_match(SKILL_KEYWORDS.values(), job.title)
+    return any_match(p.role_keywords, job.title) or any_match(p.skill_keywords.values(), job.title)
 
 
-def find_skills(text: str) -> list[str]:
-    hits = [name for name, pat in SKILL_KEYWORDS.items() if re.search(pat, text, re.IGNORECASE)]
+def find_skills(text: str, skills: dict | None = None) -> list[str]:
+    hits = [name for name, pat in (SKILL_KEYWORDS if skills is None else skills).items()
+            if re.search(pat, text, re.IGNORECASE)]
     # "CAD (general)" adds nothing if a specific CAD tool already matched
     if len(hits) > 1 and "CAD (general)" in hits:
         hits.remove("CAD (general)")
     return hits
 
 
-def requires_ebk(text: str) -> bool:
+def requires_ebk(text: str, even_if_optional: bool | None = None) -> bool:
     """True if the text requires EBK/ERB registration (not just 'an added advantage')."""
+    strict = SKIP_EBK_EVEN_IF_OPTIONAL if even_if_optional is None else even_if_optional
     sentences = re.split(r"(?<=[.!?;])\s+|\s+[•●▪\-–]\s+|\n", text)
     for s in sentences:
         if not any_match(EBK_PATTERNS, s):
             continue
-        if SKIP_EBK_EVEN_IF_OPTIONAL:
+        if strict:
             return True
         optional = re.search(EBK_OPTIONAL_HINTS, s, re.IGNORECASE)
         required = re.search(EBK_REQUIRED_HINTS, s, re.IGNORECASE)
         if required or not optional:
             return True
     return False
+
+
+# ---------- Clients -----------------------------------------------------------
+
+_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+
+
+def _patterns(items) -> list[str]:
+    """Keywords may be plain words or regexes; anything that isn't a valid regex is matched literally."""
+    out = []
+    for x in items or []:
+        x = str(x).strip()
+        if not x:
+            continue
+        try:
+            re.compile(x)
+            out.append(x)
+        except re.error:
+            out.append(re.escape(x))
+    return out
+
+
+def _load_cv(value, base: Path):
+    """'website', a CV tailor backup file name, or a CV dict. Returns 'website' or a raw CV dict."""
+    if value in (None, "", "website"):
+        return "website"
+    if isinstance(value, str):
+        value = json.loads((base / value).read_text(encoding="utf-8"))
+    if isinstance(value, dict) and value.get("format") == "nexus-cv-tailor":
+        value = value.get("cv")
+    if not isinstance(value, dict) or not isinstance(value.get("person"), dict):
+        raise ValueError("cv is not a CV tailor backup")
+    return value
+
+
+def profile_from_dict(d: dict, base: Path = CLIENTS_DIR) -> Profile:
+    pid = str(d.get("id", "")).strip().lower()
+    if not _ID_RE.match(pid):
+        raise ValueError(f"bad id {pid!r}: use a short code like c01 (letters, digits, - or _), never a name")
+    me = default_profile(pid)
+    keep_defaults = d.get("include_default_keywords", True)
+    roles = _patterns(d.get("role_keywords"))
+    skills = {str(k): _patterns([v])[0] for k, v in (d.get("skill_keywords") or {}).items() if _patterns([v])}
+    companies = {str(k): _patterns([v])[0] for k, v in (d.get("watch_companies") or {}).items() if _patterns([v])}
+    return Profile(
+        id=pid, name=str(d.get("name", "")),
+        chat_id=str(d.get("telegram_chat_id", "") or (me.chat_id if pid == "me" else "")).strip(),
+        discord=str(d.get("discord_webhook", "") or (me.discord if pid == "me" else "")).strip(),
+        cv=_load_cv(d.get("cv", "website" if pid == "me" else None), base) if (d.get("cv") or pid == "me") else None,
+        role_keywords=(me.role_keywords if keep_defaults else []) + roles,
+        skill_keywords={**(me.skill_keywords if keep_defaults else {}), **skills},
+        watch_companies={**(me.watch_companies if pid == "me" else {}), **companies},
+        search_terms=list(dict.fromkeys((me.search_terms if keep_defaults else []) + [str(t).lower() for t in d.get("search_terms") or []])),
+        exclude_title_patterns=_patterns(d.get("exclude_title_patterns")),
+        require_skill_match=bool(d.get("require_skill_match", True)),
+        skip_ebk=bool(d.get("skip_ebk", True)),
+        skip_ebk_even_if_optional=bool(d.get("skip_ebk_even_if_optional", False)),
+        packs=bool(d.get("application_packs", True)),
+        max_packs=int(d.get("max_packs_per_run", MAX_PACKS_PER_RUN)),
+        admin=bool(d.get("admin", pid == "me")),
+        active=bool(d.get("active", True)),
+    )
+
+
+def load_profiles() -> list[Profile]:
+    """Active profiles. Without any client profiles: just you (single-user mode)."""
+    raw: list[tuple[dict, Path]] = []
+    env = os.environ.get("CLIENTS_JSON", "").strip()
+    if env:
+        data = json.loads(env)
+        items = data.get("clients", []) if isinstance(data, dict) else data
+        raw += [(d, CLIENTS_DIR) for d in items]
+    elif CLIENTS_DIR.is_dir():
+        for f in sorted(CLIENTS_DIR.glob("*.json")):
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as e:
+                log.error("Client file %s is not valid JSON: %s", f.name, e)
+                continue
+            if isinstance(d, dict) and "id" in d:          # skip CV backup files in the same folder
+                raw.append((d, CLIENTS_DIR))
+    profiles: list[Profile] = []
+    for d, base in raw:
+        try:
+            profiles.append(profile_from_dict(d, base))
+        except (ValueError, OSError, json.JSONDecodeError) as e:
+            log.error("Skipping a client profile: %s", e)
+    ids = [p.id for p in profiles]
+    if len(ids) != len(set(ids)):
+        raise SystemExit("Two client profiles have the same id")
+    if "me" not in ids:
+        me = default_profile()
+        if me.chat_id or me.discord or not profiles:
+            profiles.insert(0, me)
+    return [p for p in profiles if p.active]
 
 
 # ---------- State ------------------------------------------------------------
@@ -591,10 +731,22 @@ def load_state() -> dict:
         state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
         state = {}
-    state.setdefault("seen", {})          # job key -> {"t": iso time, "title": ..., "url": ...}
-    state.setdefault("rejected", {})      # job key -> iso time (EBK / no skill) so we don't refetch
+    clients = state.setdefault("clients", {})
+    # Files from the single-user version: their lists belong to you ("me")
+    if "seen" in state or "rejected" in state:
+        me = clients.setdefault("me", {})
+        me.setdefault("seen", {}).update(state.pop("seen", {}))
+        me.setdefault("rejected", {}).update(state.pop("rejected", {}))
     state.setdefault("source_empty_runs", {})
     return state
+
+
+def client_state(state: dict, pid: str) -> dict:
+    """{"seen": {job key: {...}}, "rejected": {job key: time}} for one client."""
+    c = state["clients"].setdefault(pid, {})
+    c.setdefault("seen", {})
+    c.setdefault("rejected", {})
+    return c
 
 
 def save_state(state: dict) -> None:
@@ -606,8 +758,9 @@ def save_state(state: dict) -> None:
         except ValueError:
             return False
 
-    state["seen"] = {k: v for k, v in state["seen"].items() if fresh(v.get("t", ""))}
-    state["rejected"] = {k: v for k, v in state["rejected"].items() if fresh(v)}
+    for c in state["clients"].values():
+        c["seen"] = {k: v for k, v in c.get("seen", {}).items() if fresh(v.get("t", ""))}
+        c["rejected"] = {k: v for k, v in c.get("rejected", {}).items() if fresh(v)}
     # Atomic write so a crash never leaves a half-written file
     fd, tmp = tempfile.mkstemp(dir=STATE_FILE.parent, prefix=".seen_", suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -685,16 +838,21 @@ def send_telegram(token: str, chat_id: str, jobs: list[Job], session: requests.S
 
 # ---------- Application packs -----------------------------------------------
 
-def build_packs(jobs: list[Job], out_dir: Path) -> list[dict]:
-    """Run application_pack.js for these jobs. Returns its JSON list ([] on any problem)."""
+def build_packs(jobs: list[Job], out_dir: Path, cv: object = "website") -> list[dict]:
+    """Run application_pack.js for these jobs, with your website CV or a client's raw CV.
+    Returns its JSON list ([] on any problem)."""
     node = shutil.which("node")
-    if not APPLICATION_PACKS or not jobs:
+    if not APPLICATION_PACKS or not jobs or not cv:
         return []
     if not node or not PACK_SCRIPT.exists():
         log.warning("Application packs skipped: Node.js or %s not found", PACK_SCRIPT.name)
         return []
+    cv_file = ""
+    if isinstance(cv, dict):
+        cv_file = str(out_dir / "cv.json")
+        Path(cv_file).write_text(json.dumps(cv), encoding="utf-8")
     payload = [{"id": j.key, "title": j.title, "company": j.company, "url": j.url,
-                "text": (j.text or j.title)[:20000]} for j in jobs]
+                "text": (j.text or j.title)[:20000], "cv_file": cv_file} for j in jobs]
     jobs_file = out_dir / "jobs.json"
     jobs_file.write_text(json.dumps(payload), encoding="utf-8")
     try:
@@ -741,7 +899,7 @@ def pack_message(job: Job, pack: dict, html_mode: bool) -> str:
     body = em.get("body", "")
     if body:
         lines.append(f"<pre>{e(body)}</pre>" if html_mode else f"```\n{body}\n```")
-    lines.append(("Review before sending. Every fact comes from your website CV. Fine-tune: " + CV_TAILOR_URL))
+    lines.append(("Review before sending. Every fact comes from your own CV. Fine-tune: " + CV_TAILOR_URL))
     return "\n".join(lines)
 
 
@@ -792,17 +950,22 @@ def send_pack_discord(webhook: str, job: Job, pack: dict, session: requests.Sess
     return True
 
 
-def send_packs(jobs: list[Job], session: requests.Session) -> int:
-    """Build and send application packs for up to MAX_PACKS_PER_RUN jobs. Returns packs sent."""
-    discord = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
-    tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    tg_chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-    if not discord and not (tg_token and tg_chat):
+def _channels(profile: Profile | None) -> tuple[str, str, str]:
+    """(discord webhook, telegram token, telegram chat) for a profile (default: you, from .env)."""
+    p = profile or default_profile()
+    return p.discord, os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(), p.chat_id
+
+
+def send_packs(jobs: list[Job], session: requests.Session, profile: Profile | None = None) -> int:
+    """Build and send application packs for up to the profile's limit. Returns packs sent."""
+    p = profile or default_profile()
+    discord, tg_token, tg_chat = _channels(p)
+    if not p.packs or not p.cv or (not discord and not (tg_token and tg_chat)):
         return 0
-    chosen = jobs[:MAX_PACKS_PER_RUN]
+    chosen = jobs[:p.max_packs]
     with tempfile.TemporaryDirectory(prefix="packs-") as tmp:
-        packs = build_packs(chosen, Path(tmp))
-        by_id = {p.get("id"): p for p in packs}
+        packs = build_packs(chosen, Path(tmp), p.cv)
+        by_id = {x.get("id"): x for x in packs}
         sent = 0
         for job in chosen:
             pack = by_id.get(job.key)
@@ -818,15 +981,13 @@ def send_packs(jobs: list[Job], session: requests.Session) -> int:
             except requests.RequestException as e:
                 log.error("Sending pack failed: %s", e)
             time.sleep(1)
-    log.info("Application packs sent: %d of %d", sent, len(chosen))
+    log.info("[%s] Application packs sent: %d of %d", p.id, sent, len(chosen))
     return sent
 
 
-def notify_text(text: str, session: requests.Session) -> None:
+def notify_text(text: str, session: requests.Session, profile: Profile | None = None) -> None:
     """Plain-text message (used for health warnings)."""
-    discord = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
-    tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    tg_chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    discord, tg_token, tg_chat = _channels(profile)
     try:
         if discord:
             session.post(discord, json={"username": "Kenya Job Monitor", "content": text[:2000]},
@@ -838,14 +999,12 @@ def notify_text(text: str, session: requests.Session) -> None:
         log.error("Warning message failed: %s", e)
 
 
-def notify(jobs: list[Job], session: requests.Session, header: str) -> bool:
-    """Send to every configured channel. Returns True if at least one succeeded."""
-    discord = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
-    tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    tg_chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+def notify(jobs: list[Job], session: requests.Session, header: str, profile: Profile | None = None) -> bool:
+    """Send to the profile's channels. Returns True if at least one succeeded."""
+    discord, tg_token, tg_chat = _channels(profile)
     if not discord and not (tg_token and tg_chat):
-        log.error("No alert channel configured: set DISCORD_WEBHOOK_URL and/or "
-                  "TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID (in .env or the environment).")
+        log.error("[%s] No alert channel: set TELEGRAM_BOT_TOKEN plus a chat id, or a Discord webhook.",
+                  (profile or default_profile()).id)
         return False
     results = []
     try:
@@ -861,11 +1020,11 @@ def notify(jobs: list[Job], session: requests.Session, header: str) -> bool:
 
 # ---------- Main pipeline ----------------------------------------------------
 
-def collect(fetcher: Fetcher, state: dict) -> tuple[list[Job], list[str]]:
+def collect(fetcher: Fetcher, state: dict, sources: list[dict] | None = None) -> tuple[list[Job], list[str]]:
     """Returns (all listings found, names of sources that look broken)."""
     all_jobs: dict[str, Job] = {}
     quiet: list[str] = []
-    for src in SOURCES:
+    for src in (SOURCES if sources is None else sources):
         if src.get("enabled", True) is False:
             continue
         page = fetcher.get(src["url"])
@@ -885,107 +1044,160 @@ def collect(fetcher: Fetcher, state: dict) -> tuple[list[Job], list[str]]:
     return list(all_jobs.values()), quiet
 
 
-def evaluate(jobs: list[Job], fetcher: Fetcher, state: dict, fetch_details: bool) -> list[Job]:
+def evaluate(jobs: list[Job], fetcher: Fetcher, state: dict, fetch_details: bool,
+             profiles: list[Profile] | None = None) -> dict[str, list[Job]]:
+    """Matches per profile id. Each job page is opened at most once, whoever it is for."""
+    profiles = profiles or [default_profile()]
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    matches: list[Job] = []
-    detail_budget = MAX_DETAIL_FETCHES
-    for job in jobs:
-        if job.key in state["seen"] or job.key in state["rejected"]:
-            continue
-        if not is_candidate(job, job.src):
-            continue
+    matches: dict[str, list[Job]] = {p.id: [] for p in profiles}
+    budget = [MAX_DETAIL_FETCHES]
+    texts: dict[str, str] = {}
+
+    def full_text(job: Job) -> str:
+        if job.key in texts:
+            return texts[job.key]
         text = f"{job.title}. {job.summary}"
         # RSS items often carry the whole post already; no need to open the page
-        has_full_text = job.src.get("type") == "rss" and len(job.summary) > 800
-        if has_full_text:
+        if job.src.get("type") == "rss" and len(job.summary) > 800:
             pass
-        elif fetch_details and detail_budget > 0:
-            detail_budget -= 1
+        elif fetch_details and budget[0] > 0:
+            budget[0] -= 1
             page = fetcher.get(job.url)
             if page:
                 text += " " + extract_main_text(page)
         elif fetch_details:
             log.debug("Detail budget used up; judging %r on listing text only", job.title)
+        texts[job.key] = text
+        return text
 
-        if requires_ebk(text):
-            log.info("SKIP (EBK required): %s", job.title)
-            state["rejected"][job.key] = now
-            continue
-        job.skills = find_skills(text)
-        job.company = watched_company(f"{job.title} {job.src.get('name', '')}")
-        # Watched employers: a generic "Vacancies at KenGen" post counts if the
-        # full text has a matching role or skill.
-        if job.company and not job.skills and not any_match(ROLE_KEYWORDS, text):
-            log.debug("SKIP (%s post with no matching role): %s", job.company, job.title)
-            state["rejected"][job.key] = now
-            continue
-        if REQUIRE_SKILL_MATCH and not job.skills and not job.company:
-            log.debug("SKIP (no skill keyword): %s", job.title)
-            state["rejected"][job.key] = now
-            continue
-        job.text = text
-        log.info("MATCH: %s  [%s]  %s", job.title, ", ".join(job.skills) or "role", job.url)
-        matches.append(job)
+    for job in jobs:
+        for p in profiles:
+            cs = client_state(state, p.id)
+            if job.key in cs["seen"] or job.key in cs["rejected"]:
+                continue
+            if not is_candidate(job, job.src, p):
+                continue
+            text = full_text(job)
+            if p.skip_ebk and requires_ebk(text, p.skip_ebk_even_if_optional):
+                log.info("[%s] SKIP (EBK required): %s", p.id, job.title)
+                cs["rejected"][job.key] = now
+                continue
+            skills = find_skills(text, p.skill_keywords)
+            company = watched_company(f"{job.title} {job.src.get('name', '')}", p.watch_companies)
+            # Watched employers: a generic "Vacancies at KenGen" post counts if the
+            # full text has a matching role or skill.
+            if company and not skills and not any_match(p.role_keywords, text):
+                log.debug("[%s] SKIP (%s post with no matching role): %s", p.id, company, job.title)
+                cs["rejected"][job.key] = now
+                continue
+            if p.require_skill_match and not skills and not company:
+                log.debug("[%s] SKIP (no skill keyword): %s", p.id, job.title)
+                cs["rejected"][job.key] = now
+                continue
+            log.info("[%s] MATCH: %s  [%s]  %s", p.id, job.title, ", ".join(skills) or "role", job.url)
+            matches[p.id].append(dataclasses.replace(job, skills=skills, company=company, text=text))
     return matches
 
 
+def export_clients() -> int:
+    """clients/*.json, with each CV file embedded, as compact JSON for a GitHub secret."""
+    out = []
+    for f in sorted(CLIENTS_DIR.glob("*.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if not (isinstance(d, dict) and "id" in d):
+            continue
+        profile_from_dict(d, CLIENTS_DIR)                     # validate (raises on a bad profile)
+        if isinstance(d.get("cv"), str) and d["cv"] != "website":
+            d = dict(d, cv=_load_cv(d["cv"], CLIENTS_DIR))
+        out.append(d)
+    text = json.dumps({"clients": out}, ensure_ascii=False, separators=(",", ":"))
+    print(text)
+    size = len(text.encode("utf-8"))
+    print(f"\n{len(out)} profiles, {size / 1024:.1f} KB" + ("  ⚠️ over GitHub's 48 KB secret limit" if size > 48 * 1024 else ""),
+          file=sys.stderr)
+    return 0 if size <= 48 * 1024 else 1
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Kenya mechanical/CAD job monitor")
+    ap = argparse.ArgumentParser(description="Kenya job monitor (you and your clients)")
     ap.add_argument("--dry-run", action="store_true", help="print matches; send nothing, save nothing")
-    ap.add_argument("--test-alert", action="store_true", help="send a test alert and exit")
+    ap.add_argument("--test-alert", action="store_true", help="send a test alert to every active profile and exit")
+    ap.add_argument("--client", help="run for this profile id only (e.g. c01)")
     ap.add_argument("--no-details", action="store_true", help="don't open individual job pages")
     ap.add_argument("--no-packs", action="store_true", help="don't build application packs")
     ap.add_argument("--packs-dir", help="with --dry-run: write application packs to this folder to preview them")
+    ap.add_argument("--export-clients", action="store_true",
+                    help="print the clients/ folder (profiles with their CVs) as one line for the CLIENTS_JSON secret")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
 
+    if args.export_clients:
+        return export_clients()
     load_env_file()
     setup_logging(args.verbose)
     fetcher = Fetcher()
+    profiles = load_profiles()
+    if args.client:
+        profiles = [p for p in profiles if p.id == args.client]
+        if not profiles:
+            log.error("No active profile with id %r", args.client)
+            return 1
+    log.info("Profiles: %s", ", ".join(p.id for p in profiles))
 
     if args.test_alert:
-        demo = Job(title="TEST – Mechanical Design Engineer (SolidWorks)",
+        demo = Job(title="TEST – your job alerts are connected",
                    url="https://example.com/job/test", source="job_monitor.py --test-alert",
                    skills=["SolidWorks", "Prototyping"])
-        ok = notify([demo], fetcher.session, "✅ Kenya Job Monitor is connected")
-        log.info("Test alert %s", "sent" if ok else "FAILED")
-        return 0 if ok else 1
+        results = {p.id: notify([demo], fetcher.session, "✅ Kenya Job Monitor is connected", profile=p) for p in profiles}
+        log.info("Test alerts: %s", ", ".join(f"{k} {'sent' if v else 'FAILED'}" for k, v in results.items()))
+        return 0 if all(results.values()) else 1
+
+    # One shared scrape: your sources plus every client's extra search terms and companies
+    extra_terms = [t for t in dict.fromkeys(t for p in profiles for t in p.search_terms) if t not in SEARCH_TERMS]
+    extra_companies = [c for c in dict.fromkeys(c for p in profiles for c in p.watch_companies) if c not in WATCH_COMPANIES]
+    sources = SOURCES + (_search_sources(extra_terms, extra_companies) if extra_terms or extra_companies else [])
 
     state = load_state()
     started = time.monotonic()
-    jobs, quiet_sources = collect(fetcher, state)
+    jobs, quiet_sources = collect(fetcher, state, sources)
     if not jobs:
         log.error("No listings fetched from any source (network blocked or all sites changed?)")
-    matches = evaluate(jobs, fetcher, state, fetch_details=not args.no_details)
-    log.info("Run finished in %.0fs: %d listings, %d new matches",
-             time.monotonic() - started, len(jobs), len(matches))
+    matches = evaluate(jobs, fetcher, state, not args.no_details, profiles)
+    log.info("Run finished in %.0fs: %d listings; new matches: %s", time.monotonic() - started, len(jobs),
+             ", ".join(f"{pid} {len(m)}" for pid, m in matches.items()))
 
     if args.dry_run:
-        for j in matches:
-            print(f"- {j.title} [{', '.join(j.skills)}]\n  {j.url}")
-        if args.packs_dir and matches and not args.no_packs:
-            out = Path(args.packs_dir)
-            out.mkdir(parents=True, exist_ok=True)
-            for p in build_packs(matches[:MAX_PACKS_PER_RUN], out):
-                print(f"  pack: {p.get('role') or '(general)'} @ {p.get('company') or '?'} -> {', '.join(p.get('files', []))}")
+        for p in profiles:
+            for j in matches[p.id]:
+                print(f"[{p.id}] {j.title} [{', '.join(j.skills)}]\n  {j.url}")
+            if args.packs_dir and matches[p.id] and not args.no_packs and p.cv:
+                out = Path(args.packs_dir) / p.id
+                out.mkdir(parents=True, exist_ok=True)
+                for x in build_packs(matches[p.id][:p.max_packs], out, p.cv):
+                    print(f"  [{p.id}] pack: {x.get('role') or '(general)'} @ {x.get('company') or '?'} -> {', '.join(x.get('files', []))}")
         return 0
 
-    if matches:
-        header = f"🔧 {len(matches)} new mechanical/CAD job{'s' if len(matches) != 1 else ''} in Kenya"
-        if notify(matches, fetcher.session, header):
-            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            for j in matches:
-                state["seen"][j.key] = {"t": now, "title": j.title, "url": j.url}
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for p in profiles:
+        found = matches[p.id]
+        if not found:
+            continue
+        header = f"💼 {len(found)} new job{'s' if len(found) != 1 else ''} in Kenya matching your profile"
+        if notify(found, fetcher.session, header, profile=p):
+            cs = client_state(state, p.id)
+            for j in found:
+                cs["seen"][j.key] = {"t": now, "title": j.title, "url": j.url}
             if not args.no_packs:
-                send_packs(matches, fetcher.session)
+                send_packs(found, fetcher.session, profile=p)
         else:
-            log.error("Alerts not delivered; matches will be retried next run")
+            log.error("[%s] Alerts not delivered; matches will be retried next run", p.id)
     if quiet_sources:
         log.warning("Sources quiet for %d runs: %s", QUIET_SOURCE_WARN_RUNS, quiet_sources)
-        notify_text("⚠️ Job monitor: these sources returned 0 listings "
-                    f"{QUIET_SOURCE_WARN_RUNS} runs in a row (site down, blocked, or layout changed — "
-                    "check its URL / link_pattern in job_monitor.py):\n- " + "\n- ".join(quiet_sources),
-                    fetcher.session)
+        for p in (x for x in profiles if x.admin):
+            notify_text("⚠️ Job monitor: these sources returned 0 listings "
+                        f"{QUIET_SOURCE_WARN_RUNS} runs in a row (site down, blocked, or layout changed — "
+                        "check its URL / link_pattern in job_monitor.py):\n- " + "\n- ".join(quiet_sources),
+                        fetcher.session, profile=p)
     save_state(state)
     return 0 if jobs else 2
 
