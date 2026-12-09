@@ -103,6 +103,73 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(len(state["rejected"]), 2)  # CAD tech (EBK) + production eng (no skill)
 
 
+class BackgroundCoverageTests(unittest.TestCase):
+    def cand(self, title, src_name="x"):
+        return jm.is_candidate(jm.Job(title=title, url="https://x/1", source=src_name), {"name": src_name})
+
+    def test_roles_from_cv_are_candidates(self):
+        for t in ["Graduate Engineer Trainee", "CAD Technician", "Draughtsman (Civil/Mechanical)",
+                  "Revit BIM Modeller", "FEA Simulation Engineer", "Fabrication Supervisor",
+                  "CNC Machinist", "Product Development Engineer", "Workshop Technician",
+                  "Maintenance Inspector", "3D Modeller", "SolidWorks Trainer", "R&D Technologist",
+                  "HVAC Design Engineer", "Sheet Metal Designer", "13 Vacancies Open At KenGen"]:
+            self.assertTrue(self.cand(t), t)
+
+    def test_unrelated_roles_are_not(self):
+        for t in ["Accountant", "Software Engineer", "Sales Executive", "Nurse", "Civil Engineer",
+                  "Graphic Designer"]:   # graphic design is off by default
+            self.assertFalse(self.cand(t), t)
+
+    def test_portal_links_need_a_role_title(self):
+        self.assertFalse(self.cand("Login", "KenGen – careers portal"))
+        self.assertTrue(self.cand("Mechanical Technician", "Bamburi – MyJobMag company page"))
+
+    def test_new_skills(self):
+        skills = jm.find_skills("Experience with Revit, Abaqus, laser cutting, lathe work and DFM.")
+        for k in ["Revit/BIM", "FEA", "Laser cutting", "Machining", "DFM"]:
+            self.assertIn(k, skills)
+
+    def test_common_ad_phrases_are_not_skills(self):
+        self.assertEqual(jm.find_skills("We have zero tolerance to corruption. Rendering support to the team."), [])
+
+    def test_watched_company_post_needs_role_in_text(self):
+        tmp = Path(tempfile.mkdtemp())
+        rss = """<rss><channel>
+          <item><title>7 Vacancies Open At KenGen</title><link>https://b.example/kengen-1</link>
+            <description>Mechanical Technician (Olkaria). Diploma in Mechanical Engineering.</description></item>
+          <item><title>4 Vacancies Open At KenGen</title><link>https://b.example/kengen-2</link>
+            <description>Accountant and HR officer roles.</description></item>
+          <item><title>Vacancies At KenGen</title><link>https://b.example/kengen-3</link>
+            <description>Mechanical Engineer. Must be registered with EBK.</description></item>
+        </channel></rss>"""
+        sent = []
+        with mock.patch.multiple(jm, SOURCES=[{"name": "Blog", "type": "rss", "url": "https://b.example/feed/"}],
+                                 STATE_FILE=tmp / "s.json"), \
+             mock.patch.object(jm.Fetcher, "get", side_effect=lambda u: rss if u.endswith("/feed/") else ""), \
+             mock.patch.object(jm, "notify", side_effect=lambda jobs, s, h: sent.extend(jobs) or True):
+            jm.main([])
+        self.assertEqual([(j.title, j.company) for j in sent], [("7 Vacancies Open At KenGen", "KenGen")])
+
+
+class SourceHealthTests(unittest.TestCase):
+    def test_empty_search_is_not_broken_but_failed_download_is(self):
+        tmp = Path(tempfile.mkdtemp())
+        sources = [
+            {"name": "Search", "type": "rss", "url": "https://s.example/?s=x&feed=rss2", "may_be_empty": True},
+            {"name": "Down", "type": "rss", "url": "https://down.example/feed/", "may_be_empty": True},
+            {"name": "Category", "type": "rss", "url": "https://c.example/feed/"},
+        ]
+        empty_feed = "<rss><channel></channel></rss>"
+        get = lambda url: None if "down" in url else empty_feed
+        with mock.patch.multiple(jm, SOURCES=sources, STATE_FILE=tmp / "seen.json"), \
+             mock.patch.object(jm.Fetcher, "get", side_effect=get):
+            state = jm.load_state()
+            quiet = []
+            for _ in range(jm.QUIET_SOURCE_WARN_RUNS):
+                quiet += jm.collect(jm.Fetcher(), state)[1]
+        self.assertEqual(sorted(quiet), ["Category", "Down"])
+
+
 class NotifierTests(unittest.TestCase):
     def test_telegram_escapes_and_chunks(self):
         session = mock.Mock()
