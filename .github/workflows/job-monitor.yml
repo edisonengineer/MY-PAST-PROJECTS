@@ -6,7 +6,13 @@ on:
   schedule:
     - cron: "17 4 * * *"      # 04:17 UTC = 07:17 Nairobi (EAT, UTC+3)
     - cron: "17 14 * * *"     # 14:17 UTC = 17:17 Nairobi
-  workflow_dispatch: {}        # "Run workflow" button for manual runs
+  workflow_dispatch:           # "Run workflow" button for manual runs
+    inputs:
+      mode:
+        description: "normal = a real run; sample = send me one sample alert with its CV, cover letter and email (remembers nothing)"
+        type: choice
+        options: [normal, sample]
+        default: normal
 concurrency: job-monitor
 jobs:
   run:
@@ -34,7 +40,7 @@ jobs:
           path: kenya-job-monitor/seen_jobs.json
           key: seen-jobs-${{ github.run_id }}
           restore-keys: seen-jobs-
-      - run: python job_monitor.py
+      - run: python job_monitor.py ${{ inputs.mode == 'sample' && '--sample-pack' || '' }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

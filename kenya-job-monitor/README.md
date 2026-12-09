@@ -66,7 +66,7 @@ The monitor can run for you **and** for clients (e.g. your trainees) in the same
 
 ### Easiest: clients connect themselves on your website
 
-A trainee logs in to your **CV tailor**, saves their CV, picks their field (mechanical, civil, electrical or graphic design), adds any extra job titles or tools, and taps **Get job alerts on Telegram**. Telegram opens; they press **Start**. That's it: from the next run they get their own jobs and application packs built from their CV. You get a Telegram message for each new client, and can switch anyone off by typing `Off` in their Status in the Sheet's **Job alerts** tab. Clients use `/pause`, `/resume`, `/status` and `/stop` in Telegram.
+A trainee logs in to your **CV tailor**, saves their CV, picks their field (7 engineering fields, 9 health fields such as nursing, clinical officer, pharmacy and medical lab, or graphic design: see `FIELD_PRESETS` in `job_monitor.py`), adds any extra job titles or tools, and taps **Get job alerts on Telegram**. Telegram opens; they press **Start**. That's it: from the next run they get their own jobs and application packs built from their CV. Health clients are matched on the job title's role only (skills such as "treatment" or "inventory" appear in too many unrelated titles), and the EBK filter only applies to engineering fields. Each field's search terms are added to the run only while someone in that field is connected, so runs stay short. You get a Telegram message for each new client, and can switch anyone off by typing `Off` in their Status in the Sheet's **Job alerts** tab. Clients use `/pause`, `/resume`, `/status` and `/stop` in Telegram.
 
 **One-time set-up (about 5 minutes):**
 1. Merge the pull request (the website gets the new card; it stays hidden until step 3 is done).
@@ -175,6 +175,7 @@ The workflow is at `.github/workflows/job-monitor.yml` and runs twice a day, at 
 1. Merge it into the default branch.
 2. Add the repository secrets `DISCORD_WEBHOOK_URL` and/or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 3. Use **Actions → Kenya job monitor → Run workflow** to test it. `seen_jobs.json` is kept between runs in the Actions cache.
+4. To see what an alert with its application pack looks like, choose **Run workflow → mode: sample**. It sends you one alert with the tailored CV, cover letter and email, built from a real recent advert (or a built-in example advert if none matches), and remembers nothing. Locally: `python job_monitor.py --sample-pack` (add `--client c01` to send it to a client).
 
 Notes: GitHub can delay scheduled runs at busy times. In a public repo, scheduled workflows are paused after 60 days with no repository activity; re-enable them in the Actions tab.
 

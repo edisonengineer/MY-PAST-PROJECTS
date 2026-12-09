@@ -34,6 +34,7 @@
         std: 'Standards, drawings & quality',
         cert: 'Certifications',
         domain: 'Domain & product',
+        health: 'Health & clinical',
         web: 'Software, web & automation',
         graphic: 'Graphic design',
         soft: 'Soft skills & leadership',
@@ -121,6 +122,31 @@
         ['agri', 'Agricultural / food machinery', 'domain', 'agricultur(?:e|al)|agri-?|food processing|poultry'],
         ['building', 'Buildings / BIM', 'domain', 'bim|building information|architectur(?:e|al)'],
         ['research', 'Research', 'domain', 'research(?:er)?|r&d|research and development|literature review'],
+        // Health & clinical (for clients in nursing, medicine, pharmacy, lab, public health, nutrition, imaging, rehab, records)
+        ['nursing', 'Nursing (KRCHN / BScN)', 'health', 'nursing|registered nurse|krchn|krn|bscn|enrolled nurse'],
+        ['midwifery', 'Midwifery & maternity', 'health', 'midwif(?:e|ery|ves)|maternity|labour ward|antenatal|postnatal|obstetric(?:s|al)?'],
+        ['patientcare', 'Patient care & triage', 'health', 'patient care|nursing care|bedside care|triage|wound care|patient assessment'],
+        ['bls', 'BLS / ACLS', 'health', 'bls|acls|pals|atls|basic life support|advanced cardiac life support'],
+        ['criticalcare', 'Critical care, theatre & emergency', 'health', 'icu|critical care|intensive care|theatre nursing|perioperative|accident and emergency|a&e|casualty department'],
+        ['clinicalmed', 'Clinical medicine & diagnosis', 'health', 'clinical medicine|clinical officer|medical officer|diagnos(?:is|e|ing) and treat(?:ment|ing)|case management|clinical (?:care|management)'],
+        ['hivtb', 'HIV / TB care', 'health', 'hiv|antiretroviral|pmtct|tuberculosis|tb|viral load'],
+        ['mch', 'Maternal & child health', 'health', 'mch|rmncah|maternal (?:and|&) child health|immuni[sz]ation|family planning|reproductive health|iycf'],
+        ['ipc', 'Infection prevention & control', 'health', 'ipc|infection prevention(?: and control)?'],
+        ['dispensing', 'Dispensing & pharmacy', 'health', 'dispensing (?:of )?(?:drugs|medicines?|medications?)|drug dispensing|pharmacy practice|prescriptions?|pharmaceutical care|clinical pharmacy'],
+        ['pharmacovig', 'Pharmacovigilance', 'health', 'pharmacovigilance|adverse drug reactions?'],
+        ['labtests', 'Laboratory testing', 'health', 'haematology|hematology|biochemistry|clinical chemistry|microbiology|parasitology|serology|histology|cytology|urinalysis'],
+        ['phlebotomy', 'Phlebotomy & specimens', 'health', 'phlebotomy|sample collection|specimen (?:collection|handling)'],
+        ['labqa', 'Lab quality (ISO 15189)', 'health', 'iso 15189|external quality assessment|eqa|lab(?:oratory)? quality'],
+        ['molecular', 'Molecular testing / PCR', 'health', 'pcr|genexpert|molecular (?:testing|diagnostics)'],
+        ['publichealth', 'Public & community health', 'health', 'public health|community health|chvs?|chps?|health promotion|health education|community outreach'],
+        ['epidemiology', 'Epidemiology & surveillance', 'health', 'epidemiolog(?:y|ical|ist)|disease surveillance|outbreak (?:response|investigation)'],
+        ['dhis2', 'DHIS2 / KHIS', 'health', 'dhis ?2|khis'],
+        ['emr', 'EMR / KenyaEMR', 'health', 'emr|ehr|kenyaemr|electronic (?:medical|health) records?'],
+        ['hmis', 'Health records & HMIS', 'health', 'hmis|health records|medical records|health information (?:management|systems?)|icd-?1[01]|clinical coding'],
+        ['nutritionh', 'Clinical & community nutrition', 'health', 'clinical nutrition|nutrition assessment|therapeutic diets?|imam|cmam|muac|malnutrition|growth monitoring'],
+        ['radiography', 'Radiography & imaging', 'health', 'diagnostic radiography|medical imaging|radiographer|x-?ray (?:imaging|examinations?)|ct scans?|mri|mammography|fluoroscopy|sonography|obstetric ultrasound|ultrasound scans?|pacs'],
+        ['physio', 'Physiotherapy & rehabilitation', 'health', 'physiotherapy|occupational therapy|physical rehabilitation|patient rehabilitation|orthotics?|prosthetics?'],
+        ['healthlicence', 'Health practising licence', 'cert', 'nursing council(?: of kenya)?|nck|kmpdc|clinical officers council|pharmacy and poisons board|kmlttb|kndi|physiotherapy council|valid practi[cs]ing licen[cs]e'],
         // Software / web / automation
         ['javascript', 'JavaScript', 'web', 'javascript|js|typescript|es6'],
         ['node', 'Node.js', 'web', 'node(?:\\.?js)?'],
@@ -167,7 +193,8 @@
         fea: { label: 'FEA / Simulation', terms: ['fea', 'cfd', 'structural', 'thermal', 'simulation', 'abaqus', 'ansys', 'swsim', 'failure', 'materials', 'matlab', 'testing', 'fatigue', 'modal', 'calc', 'research'] },
         dfm: { label: 'Sheet metal / DFM', terms: ['sheetmetal', 'dfm', 'laser', 'fabrication', 'machining', 'welding', 'forming', 'tolerances', 'manufacturing', 'prototyping', 'drawings', 'weldments', 'quality', 'testing'] },
         web: { label: 'Engineering + web / automation', terms: ['javascript', 'node', 'html', 'python', 'git', 'ci', 'appsscript', 'automation', 'webdev', 'excel', 'data', 'modelling', 'drawings', 'training'] },
-        graphic: { label: 'Graphic design', terms: ['illustrator', 'photoshop', 'indesign', 'premiere', 'graphicdesign', 'print', 'rendering', 'client'] }
+        graphic: { label: 'Graphic design', terms: ['illustrator', 'photoshop', 'indesign', 'premiere', 'graphicdesign', 'print', 'rendering', 'client'] },
+        health: { label: 'Health & clinical', terms: ['nursing', 'patientcare', 'clinicalmed', 'criticalcare', 'bls', 'ipc', 'hivtb', 'mch', 'dispensing', 'labtests', 'publichealth', 'emr', 'hmis', 'healthlicence'] }
     };
 
     const LIMITS = {
