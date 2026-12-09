@@ -1,6 +1,5 @@
-# Free alternative to PythonAnywhere (no outbound-site allowlist).
-# To enable: copy this file to .github/workflows/job-monitor.yml in a repo,
-# and add repository secrets DISCORD_WEBHOOK_URL and/or TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID
+# Daily Kenya mechanical/CAD job monitor (kenya-job-monitor/job_monitor.py).
+# Needs repository secrets DISCORD_WEBHOOK_URL and/or TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID
 # (Settings > Secrets and variables > Actions).
 name: Kenya job monitor
 on:

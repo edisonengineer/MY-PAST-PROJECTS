@@ -7,7 +7,7 @@ A daily scraper for Kenyan job portals and career pages. It finds mechanical eng
 | `job_monitor.py` | The monitor. All settings are in the `CONFIGURATION` block at the top. |
 | `test_job_monitor.py` | Offline tests: `python -m unittest test_job_monitor -v` |
 | `.env.example` | Template for your webhook/bot secrets. |
-| `deploy/github-actions-job-monitor.yml` | A free scheduler you can use instead of PythonAnywhere (see below). |
+| `../.github/workflows/job-monitor.yml` | The daily GitHub Actions schedule (enabled; see below). |
 
 ## How it decides
 
@@ -85,7 +85,9 @@ python job_monitor.py                # real run
 
 GitHub-hosted runners have no site allowlist, and a once-a-day run fits easily within the free minutes.
 
-1. Copy `deploy/github-actions-job-monitor.yml` to `.github/workflows/job-monitor.yml`.
+The workflow is at `.github/workflows/job-monitor.yml` and runs daily at 04:17 UTC (07:17 Nairobi time). It only runs on schedule once it is on the repository's default branch.
+
+1. Merge it into the default branch.
 2. Add the repository secrets `DISCORD_WEBHOOK_URL` and/or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 3. Use **Actions → Kenya job monitor → Run workflow** to test it. `seen_jobs.json` is kept between runs in the Actions cache.
 
