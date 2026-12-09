@@ -4,7 +4,8 @@
 name: Kenya job monitor
 on:
   schedule:
-    - cron: "17 4 * * *"      # 04:17 UTC = 07:17 Nairobi (EAT, UTC+3), daily
+    - cron: "17 4 * * *"      # 04:17 UTC = 07:17 Nairobi (EAT, UTC+3)
+    - cron: "17 14 * * *"     # 14:17 UTC = 17:17 Nairobi
   workflow_dispatch: {}        # "Run workflow" button for manual runs
 concurrency: job-monitor
 jobs:
