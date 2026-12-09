@@ -9,7 +9,8 @@
 
      node application_pack.js <jobs.json> <out-dir>
 
-   jobs.json:  [{ "id": "...", "title": "...", "company": "...", "url": "...", "text": "full advert" }]
+   jobs.json:  [{ "id": "...", "title": "...", "company": "...", "url": "...", "text": "full advert",
+                  "cv_file": "" }]   (cv_file: a client's CV tailor backup; empty = your website CV)
    Writes to out-dir, per job:  <slug>-CV.pdf  <slug>-Cover-Letter.pdf
    (HTML instead if no Chrome/Chromium is found), and prints a JSON list:
      [{ id, role, company, general, fit: { coverage, matched, gaps, requiredGaps, checks },
@@ -197,20 +198,36 @@ function buildPack(master, job, outDir, chrome) {
     };
 }
 
+/* Your website CV (no cv_file), or a client's CV: a CV tailor backup file
+   ({"format":"nexus-cv-tailor","cv":{...}}) or a bare raw CV. */
+function masterFor(cvFile, cache) {
+    const key = cvFile || 'website';
+    if (!cache.has(key)) {
+        if (!cvFile) cache.set(key, CVM.buildMaster(ROOT));
+        else {
+            const data = JSON.parse(fs.readFileSync(cvFile, 'utf8'));
+            const raw = data && data.format === 'nexus-cv-tailor' ? data.cv : data;
+            if (!raw || typeof raw !== 'object' || !raw.person) throw new Error('cv_file is not a CV tailor backup');
+            cache.set(key, C.normalizeMaster(raw));
+        }
+    }
+    return cache.get(key);
+}
+
 function main() {
     const [jobsFile, outDir] = process.argv.slice(2);
     if (!jobsFile || !outDir) { console.error('usage: node application_pack.js <jobs.json> <out-dir>'); process.exit(64); }
     fs.mkdirSync(outDir, { recursive: true });
     const jobs = JSON.parse(fs.readFileSync(jobsFile, 'utf8'));
-    const master = CVM.buildMaster(ROOT);
     const chrome = findChrome();
     if (!chrome) console.error('No Chrome/Chromium found: CV and letter are written as HTML instead of PDF.');
+    const masters = new Map();
     const out = [];
     for (const job of jobs) {
-        try { out.push(buildPack(master, job, path.resolve(outDir), chrome)); } catch (e) { console.error(`Pack failed for ${job.id}: ${e.message}`); }
+        try { out.push(buildPack(masterFor(job.cv_file, masters), job, path.resolve(outDir), chrome)); } catch (e) { console.error(`Pack failed for ${job.id}: ${e.message}`); }
     }
     process.stdout.write(JSON.stringify(out));
 }
 
 if (require.main === module) main();
-module.exports = { splitTitle, buildPack, cvHtml, letterHtml };
+module.exports = { splitTitle, buildPack, cvHtml, letterHtml, masterFor };

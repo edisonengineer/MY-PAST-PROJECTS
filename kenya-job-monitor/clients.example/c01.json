@@ -1,0 +1,25 @@
+{
+  "id": "c01",
+  "name": "Sample client (for you only; never logged)",
+  "active": true,
+  "telegram_chat_id": "123456789",
+  "cv": "c01-cv.json",
+
+  "include_default_keywords": false,
+  "role_keywords": ["civil engineer", "site engineer", "structural (engineer|draughts)", "quantity surveyor"],
+  "skill_keywords": {
+    "AutoCAD": "auto\\s?cad",
+    "Civil 3D": "civil 3d",
+    "Revit": "\\brevit\\b",
+    "Site supervision": "site supervision"
+  },
+  "search_terms": ["civil engineer", "site engineer", "civil 3d"],
+  "watch_companies": {"KeNHA": "\\bkenha\\b|kenya national highways"},
+  "exclude_title_patterns": ["\\bsenior\\b"],
+
+  "require_skill_match": true,
+  "skip_ebk": false,
+  "skip_ebk_even_if_optional": false,
+  "application_packs": true,
+  "max_packs_per_run": 5
+}

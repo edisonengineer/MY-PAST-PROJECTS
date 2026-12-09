@@ -39,6 +39,8 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # Client profiles (optional): python job_monitor.py --export-clients
+          CLIENTS_JSON: ${{ secrets.CLIENTS_JSON }}
       - uses: actions/cache/save@v4
         if: always()
         with:
