@@ -398,7 +398,117 @@ FIELD_PRESETS: dict[str, dict] = {
                    "Typography/layout": r"typography|layout"},
         "search": ["graphic designer", "graphic design", "multimedia designer", "creative designer"],
     },
+
+    # ---- More engineering ----
+    "chemical": {
+        "roles": [r"chemical (engineer|technologist|technician)", r"process (engineer|technologist|technician)", r"production (engineer|chemist)",
+                  r"\bchemist\b", r"quality (assurance|control) (officer|analyst|technologist)", r"\bqa\s?/?\s?qc\b", r"food (technologist|scientist)",
+                  r"brew(er|ing)", r"water treatment", r"petroleum|oil and gas|refinery", r"plant (engineer|operator|manager)"],
+        "skills": {"Process design": r"process (design|engineering|optimi[sz]ation)|mass (and|&) energy balance", "Aspen/HYSYS": r"\baspen\b|\bhysys\b",
+                   "Unit operations": r"distillation|evaporat\w+|heat exchangers?|reactors?|unit operations", "QA/QC lab": r"quality control|quality assurance|laboratory analysis",
+                   "HACCP/ISO 22000": r"\bhaccp\b|iso\s?22000|fssc|food safety", "ISO 9001/14001": r"iso\s?9001|iso\s?14001", "Water treatment": r"water treatment|wastewater|effluent",
+                   "GMP": r"\bgmp\b|good manufacturing practice", "Safety/HAZOP": r"\bhazop\b|process safety|osha"},
+        "search": ["chemical engineer", "process engineer", "quality assurance", "food technologist", "production chemist"],
+    },
+    "biomedical": {
+        "roles": [r"biomedical", r"bio-?medical", r"clinical engineer", r"medical (equipment|engineer|devices?)", r"electro-?medical",
+                  r"hospital (engineer|maintenance)", r"maintenance (engineer|technician)", r"field service (engineer|technician)", r"imaging equipment"],
+        "skills": {"Medical equipment maintenance": r"medical equipment|biomedical equipment|preventive maintenance|planned preventive",
+                   "Calibration": r"calibrat\w+", "Imaging equipment": r"x-?ray|\bct\b|\bmri\b|ultrasound|imaging", "Lab/ICU equipment": r"ventilators?|anaesthe\w+ machines?|patient monitors?|analy[sz]ers?",
+                   "Electronics": r"electronics?|circuit|troubleshoot\w*", "Regulation": r"\bkebs\b|\bppb\b|iso\s?13485|iec\s?60601", "Asset management": r"asset (register|management)|inventory"},
+        "search": ["biomedical engineer", "biomedical technician", "medical equipment", "clinical engineer"],
+    },
+    "agricultural": {
+        "roles": [r"agricultural (engineer|technician|mechani)", r"agri(cultural)?-?engineer", r"irrigation", r"farm (machinery|mechani|manager)",
+                  r"post-?harvest", r"agro-?process", r"soil (and|&) water", r"biosystems", r"tractor", r"agronom"],
+        "skills": {"Irrigation design": r"irrigation|drip|sprinkler", "Farm machinery": r"farm machinery|tractors?|implements|mechani[sz]ation",
+                   "Post-harvest/processing": r"post-?harvest|agro-?processing|food processing|drying|storage", "Soil & water": r"soil (and|&) water|soil conservation|water harvesting",
+                   "AutoCAD": r"auto\s?cad", "GIS": r"\bgis\b|arcgis|qgis", "Greenhouse": r"greenhouses?|hydroponics?"},
+        "search": ["agricultural engineer", "irrigation engineer", "irrigation technician", "farm machinery", "agronomist"],
+    },
+    "environmental": {
+        "roles": [r"environment(al)?", r"water (engineer|resources|quality|officer)", r"wash (officer|engineer|coordinator)", r"\bwash\b",
+                  r"sanitation", r"hydrolog", r"wastewater", r"\behs\b|\bhse\b|\bshe\b|safety (officer|manager)", r"climate", r"sustainability", r"\besia?\b"],
+        "skills": {"EIA/audits": r"\beia\b|\besia\b|environmental (impact|audit)|\bnema\b", "Water & sanitation": r"water supply|sanitation|\bwash\b|boreholes?",
+                   "Wastewater": r"wastewater|effluent|sewer", "Hydrology/GIS": r"hydrolog\w+|\bgis\b|arcgis|qgis|hec-?ras|epanet",
+                   "HSE": r"\bhse\b|\bosha\b|health and safety|iso\s?45001|iso\s?14001", "Climate/energy": r"climate|carbon|renewable|energy audit",
+                   "AutoCAD": r"auto\s?cad"},
+        "search": ["environmental engineer", "water engineer", "wash officer", "environmental officer", "hse officer"],
+    },
+
+    # ---- Health ----
+    "nursing": {
+        "roles": [r"\bnurs(e|es|ing)\b", r"midwi(fe|ves|fery)", r"\bkrchn\b|\bkrn\b|\bkrm\b|\bbscn\b", r"\bicu\b|critical care|theatre", r"\bnurse aide\b|caregiver"],
+        "skills": {"Nursing licence (NCK)": r"nursing council|\bnck\b|valid (practising|practicing) licen[cs]e", "KRCHN/BScN": r"\bkrchn\b|\bkrn\b|\bbscn\b|diploma in nursing|registered nurse",
+                   "Midwifery": r"midwif\w+|maternity|labour ward|antenatal|postnatal", "BLS/ACLS": r"\bbls\b|\bacls\b|\bpals\b|basic life support",
+                   "Critical care/theatre": r"\bicu\b|critical care|theatre|perioperative|emergency|a&e|casualty", "Patient care": r"patient care|nursing care|bedside|triage|wound care",
+                   "IPC": r"infection prevention|\bipc\b", "HIV/TB care": r"\bhiv\b|\bart\b|\bpmtct\b|tuberculosis|\btb\b", "EMR": r"\bemr\b|kenyaemr|electronic medical records"},
+        "search": ["nurse", "nursing officer", "registered nurse", "midwife", "icu nurse", "theatre nurse"],
+    },
+    "clinical": {
+        "roles": [r"clinical officer", r"medical officer", r"\bdoctor\b|physician|\bgp\b|general practitioner", r"consultant (physician|surgeon|paediatrician|pediatrician)",
+                  r"surgeon", r"paediatric|pediatric", r"anaesthe|anesthe", r"\bmo\b intern|\bco\b intern", r"clinician", r"\bdental\b|dentist"],
+        "skills": {"Licence (KMPDC/COC)": r"\bkmpdc\b|medical practitioners and dentists|clinical officers council|\bcoc\b|valid (practising|practicing) licen[cs]e",
+                   "Diagnosis & treatment": r"diagnos\w+|treatment|case management|clinical (care|management)", "Emergency care": r"emergency|casualty|a&e|\bacls\b|\batls\b|\bbls\b",
+                   "HIV/TB": r"\bhiv\b|\bart\b|tuberculosis|\btb\b|\bpmtct\b", "Maternal & child health": r"maternal|\bmch\b|antenatal|paediatric|pediatric|immuni[sz]ation",
+                   "Minor surgery": r"minor (surgery|theatre)|surgical", "EMR": r"\bemr\b|kenyaemr|electronic medical records"},
+        "search": ["clinical officer", "medical officer", "doctor", "general practitioner", "dentist"],
+    },
+    "pharmacy": {
+        "roles": [r"pharmac(y|ist|eutical)", r"dispens(er|ing)", r"medical (rep|representative)", r"\bppb\b", r"drug store|chemist attendant", r"supply chain.*(health|medical|pharma)"],
+        "skills": {"Licence (PPB)": r"pharmacy and poisons board|\bppb\b|valid (practising|practicing) licen[cs]e", "Dispensing": r"dispens\w+|prescriptions?|counsel\w+ patients",
+                   "Medicines stock": r"(pharmaceutical|medical|drug) (stock|inventory|commodities)|\bkemsa\b", "Pharmacovigilance": r"pharmacovigilance|adverse drug",
+                   "Clinical pharmacy": r"clinical pharmacy|drug therapy|ward rounds", "GMP/QA": r"\bgmp\b|quality assurance|regulatory affairs", "Medical detailing": r"detailing|medical rep\w*"},
+        "search": ["pharmacist", "pharmaceutical technologist", "pharmacy technician", "medical representative"],
+    },
+    "lab": {
+        "roles": [r"laborator(y|ies)|\blab\b", r"medical lab", r"phlebotom", r"microbiolog", r"histolog|cytolog|patholog", r"blood (bank|transfusion)", r"\bkmlttb\b"],
+        "skills": {"Licence (KMLTTB)": r"\bkmlttb\b|medical laboratory technicians and technologists board|valid (practising|practicing) licen[cs]e",
+                   "Haematology/biochemistry": r"haematolog\w+|hematolog\w+|biochemistry|clinical chemistry", "Microbiology": r"microbiolog\w+|culture|sensitivity",
+                   "Phlebotomy & sampling": r"phlebotomy|sample collection|specimens?", "QA (ISO 15189)": r"iso\s?15189|quality (control|assurance)|\beqa\b|accreditation",
+                   "Molecular/PCR": r"\bpcr\b|molecular|genexpert|viral load", "LIMS": r"\blims\b|laboratory information"},
+        "search": ["laboratory technologist", "medical laboratory", "lab technician", "phlebotomist"],
+    },
+    "public_health": {
+        "roles": [r"public health", r"community health", r"health (promotion|officer|programme|program|coordinator|advisor|adviser)",
+                  r"epidemiolog", r"\bhiv\b|\btb\b|malaria", r"\bm\s?&\s?e\b|monitoring (and|&) evaluation", r"surveillance", r"\bwash\b|hygiene", r"reproductive health|family planning"],
+        "skills": {"Community health": r"community health|\bchvs?\b|\bchps?\b|outreach|health education|health promotion",
+                   "DHIS2/KHIS": r"\bdhis\s?2\b|\bkhis\b", "Epidemiology": r"epidemiolog\w+|surveillance|outbreak", "HIV/TB/malaria": r"\bhiv\b|tuberculosis|\btb\b|malaria",
+                   "RMNCAH/FP": r"\brmncah\b|maternal|family planning|reproductive health|immuni[sz]ation"},
+        "search": ["public health officer", "community health", "health programme officer", "monitoring and evaluation health", "epidemiologist"],
+    },
+    "nutrition": {
+        "roles": [r"nutrition", r"dietitian|dietician", r"\bimam\b|\bcmam\b", r"food security"],
+        "skills": {"Licence (KNDI)": r"\bkndi\b|nutritionists and dieticians institute|valid (practising|practicing) licen[cs]e", "Clinical nutrition": r"clinical nutrition|therapeutic diets?|nutrition assessment",
+                   "IMAM/CMAM": r"\bimam\b|\bcmam\b|malnutrition|\bmuac\b", "Community nutrition": r"community nutrition|infant (and|&) young child|\biycf\b|growth monitoring",
+                   "Food security": r"food security|livelihoods"},
+        "search": ["nutritionist", "nutrition officer", "dietitian"],
+    },
+    "imaging": {
+        "roles": [r"radiograph", r"radiolog", r"sonograph|ultrasound", r"imaging", r"x-?ray", r"\bct\b|\bmri\b"],
+        "skills": {"Licence (KNRA/SRK)": r"\bknra\b|radiation protection|society of radiography|valid (practising|practicing) licen[cs]e",
+                   "X-ray/CT/MRI": r"x-?ray|\bct\b|\bmri\b|fluoroscopy|mammograph\w+", "Ultrasound": r"ultrasound|sonograph\w+", "Radiation safety": r"radiation (safety|protection)|alara",
+                   "PACS/RIS": r"\bpacs\b|\bris\b"},
+        "search": ["radiographer", "sonographer", "imaging technologist"],
+    },
+    "rehab": {
+        "roles": [r"physiotherap", r"occupational therap", r"orthopaedic (technologist|technician)|orthopedic (technologist|technician)", r"speech (therap|and language)", r"rehabilitat", r"orthotic|prosthetic"],
+        "skills": {"Licence (PCK/OTCK)": r"physiotherapy council|occupational therapy council|valid (practising|practicing) licen[cs]e", "Rehabilitation": r"rehabilitation|physiotherapy|occupational therapy",
+                   "Musculoskeletal/neuro": r"musculoskeletal|neuro\w*|stroke|sports", "Paediatric therapy": r"paediatric|pediatric|cerebral palsy|special needs", "Orthotics/prosthetics": r"orthotics?|prosthe\w+"},
+        "search": ["physiotherapist", "occupational therapist", "orthopaedic technologist"],
+    },
+    "health_records": {
+        "roles": [r"health records", r"medical records", r"\bhmis\b|health information", r"records (officer|clerk)", r"medical (coder|coding|billing)"],
+        "skills": {"HMIS": r"\bhmis\b|health information (system|management)", "EMR": r"\bemr\b|\behr\b|kenyaemr|electronic (medical|health) records", "DHIS2/KHIS": r"\bdhis\s?2\b|\bkhis\b",
+                   "ICD coding": r"\bicd-?1[01]\b|clinical coding|medical coding", "Insurance/claims": r"\bnhif\b|\bsha\b|medical claims|health insurance"},
+        "search": ["health records officer", "medical records", "health information officer"],
+    },
 }
+
+# Fields where the EBK / engineering-registration filter applies (it means nothing for health or design jobs)
+ENGINEERING_FIELDS = {"mechanical", "civil", "electrical", "chemical", "biomedical", "agricultural", "environmental"}
+# Health fields: only the job title's role counts (skills like "treatment" or "inventory" appear in many unrelated titles)
+HEALTH_FIELDS = {"nursing", "clinical", "pharmacy", "lab", "public_health", "nutrition", "imaging", "rehab", "health_records"}
 
 # =============================================================================
 # Internals
@@ -444,6 +554,7 @@ class Profile:
     packs: bool = True
     max_packs: int = 8
     admin: bool = False            # gets "source is broken" warnings
+    skills_in_title: bool = True   # a skill in the title ("AutoCAD Draughtsman") makes a job a candidate
     active: bool = True
 
 
@@ -778,7 +889,7 @@ def is_candidate(job: Job, source: dict, profile: Profile | None = None) -> bool
         return True
     if watched_company(job.title, p.watch_companies):   # e.g. "13 Vacancies Open At KenGen"
         return True
-    return any_match(p.role_keywords, job.title) or any_match(p.skill_keywords.values(), job.title)
+    return any_match(p.role_keywords, job.title) or (p.skills_in_title and any_match(p.skill_keywords.values(), job.title))
 
 
 def find_skills(text: str, skills: dict | None = None) -> list[str]:
@@ -918,8 +1029,8 @@ def profile_from_sheet(c: dict) -> Profile:
         role_keywords=roles + [re.escape(k) for k in extras],          # extras are words, not patterns
         skill_keywords=skills, watch_companies={}, search_terms=list(dict.fromkeys(search + extras)),
         exclude_title_patterns=[], require_skill_match=True,
-        skip_ebk=not c.get("ebk", False), skip_ebk_even_if_optional=False,
-        packs=True, max_packs=5, admin=False, active=True)
+        skip_ebk=field_name in ENGINEERING_FIELDS and not c.get("ebk", False), skip_ebk_even_if_optional=False,
+        packs=True, max_packs=5, admin=False, active=True, skills_in_title=field_name not in HEALTH_FIELDS)
 
 
 def load_profiles(session: requests.Session | None = None) -> list[Profile]:

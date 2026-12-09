@@ -582,3 +582,60 @@ class SamplePackTests(unittest.TestCase):
             self.assertEqual(jm.sample_pack(fetcher, jm.default_profile()), 0)
         self.assertEqual(sent["alert"][0][0].url, "https://b.example/cad")
         self.assertIn("real recent advert", sent["alert"][1])
+
+
+class FieldPresetTests(unittest.TestCase):
+    def client(self, field, ebk=False, keywords=""):
+        return jm.profile_from_sheet({"id": "h1", "field": field, "keywords": keywords, "ebk": ebk, "chat_id": "1", "cv": None})
+
+    def judge(self, profile, title, text):
+        job = jm.Job(title=title, url="https://x.example/" + re.sub(r"\W+", "-", title), source="s", summary=text)
+        job.src = {"name": "s", "type": "rss"}
+        if not jm.is_candidate(job, job.src, profile):
+            return False
+        if profile.skip_ebk and jm.requires_ebk(text, False):
+            return False
+        return bool(jm.find_skills(f"{title}. {text}", profile.skill_keywords))
+
+    def test_every_preset_is_valid(self):
+        for name in jm.FIELD_PRESETS:
+            p = self.client(name)
+            self.assertTrue(p.role_keywords and p.skill_keywords and p.search_terms, name)
+            for pat in p.role_keywords + list(p.skill_keywords.values()):
+                re.compile(pat)
+
+    def test_health_jobs_reach_health_clients(self):
+        cases = [
+            ("nursing", "Registered Nurse - ICU", "KRCHN with a valid practising licence from the Nursing Council of Kenya. BLS certified."),
+            ("clinical", "Clinical Officer", "Diploma in Clinical Medicine, registered with the Clinical Officers Council. HIV care experience."),
+            ("pharmacy", "Pharmaceutical Technologist", "Registered with the Pharmacy and Poisons Board. Dispensing and pharmacovigilance."),
+            ("lab", "Medical Laboratory Technologist", "Registered with KMLTTB. Haematology, biochemistry, ISO 15189."),
+            ("public_health", "Community Health Officer", "Coordinate CHVs, health promotion and DHIS2 reporting."),
+            ("nutrition", "Nutrition Officer", "IMAM programme, MUAC screening, registered with KNDI."),
+            ("imaging", "Radiographer", "X-ray and CT imaging, radiation protection."),
+            ("rehab", "Physiotherapist", "Rehabilitation of stroke and musculoskeletal patients. Physiotherapy Council licence."),
+            ("health_records", "Health Records and Information Officer", "Manage EMR, ICD-10 coding and KHIS reporting."),
+        ]
+        for field, title, text in cases:
+            self.assertTrue(self.judge(self.client(field), title, text), (field, title))
+            self.assertFalse(self.judge(jm.default_profile(), title, text), ("engineering profile got", title))
+
+    def test_health_clients_skip_unrelated_jobs(self):
+        self.assertFalse(self.judge(self.client("clinical"), "Water Treatment Plant Operator", "Operate the treatment plant. Emergency response."))
+        self.assertFalse(self.judge(self.client("pharmacy"), "Inventory Controller", "Stock control, inventory and supply chain."))
+        self.assertFalse(self.judge(self.client("nursing"), "Nursery School Teacher", "Care for children aged 3-5."))
+        self.assertFalse(self.judge(self.client("health_records"), "Data Entry Clerk", "Data entry and data management for a bank."))
+
+    def test_registration_filter_only_for_engineering(self):
+        nurse = self.client("nursing")
+        self.assertFalse(nurse.skip_ebk)                 # nurses must be licensed: that's normal, never a reason to skip
+        self.assertFalse(nurse.skills_in_title)
+        self.assertTrue(self.client("chemical").skip_ebk)
+        self.assertFalse(self.client("chemical", ebk=True).skip_ebk)
+        self.assertTrue(self.judge(self.client("chemical"), "Process Engineer", "Aspen HYSYS and HAZOP studies. EBK registration is an added advantage."))
+        self.assertFalse(self.judge(self.client("chemical"), "Process Engineer", "Aspen HYSYS. Must be registered with EBK as a professional engineer."))
+
+    def test_new_engineering_fields(self):
+        self.assertTrue(self.judge(self.client("biomedical"), "Biomedical Engineer", "Preventive maintenance and calibration of ventilators and patient monitors."))
+        self.assertTrue(self.judge(self.client("agricultural"), "Irrigation Technician", "Design drip irrigation systems in AutoCAD."))
+        self.assertTrue(self.judge(self.client("environmental"), "WASH Officer", "Borehole and sanitation projects, NEMA EIA."))
