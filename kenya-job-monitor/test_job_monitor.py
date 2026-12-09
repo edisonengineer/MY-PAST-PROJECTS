@@ -639,3 +639,78 @@ class FieldPresetTests(unittest.TestCase):
         self.assertTrue(self.judge(self.client("biomedical"), "Biomedical Engineer", "Preventive maintenance and calibration of ventilators and patient monitors."))
         self.assertTrue(self.judge(self.client("agricultural"), "Irrigation Technician", "Design drip irrigation systems in AutoCAD."))
         self.assertTrue(self.judge(self.client("environmental"), "WASH Officer", "Borehole and sanitation projects, NEMA EIA."))
+
+
+class AdvertTextTests(unittest.TestCase):
+    ADVERT = ("Welding Engineer. Supervise MIG and TIG welding of vehicle bodies, prepare welding procedure "
+              "specifications and inspect joints. Requirements: degree in mechanical engineering, 3 years in fabrication.")
+
+    def test_myjobmag_layout_keeps_only_the_advert(self):
+        page = f"""<html><body>
+          <div id="search" class="dsearch-class2"><div class="content-wrap"><form class="search-form">
+            <select><option>Injection Moulding</option><option>Banking</option></select></form></div></div>
+          <section id="read-job-section"><div id="read-content-wrap" class="content-wrap"><div class="read-job-section-in">
+            <div class="read-left-section"><ul class="read-ul">
+              <li class="read-head"><ul class="read-h1"><li><h1>Welding Engineer at CFAO Mobility Kenya</h1></li></ul></li>
+              <li id="printable" class="job-description"><div class="job-details"><p>{self.ADVERT}</p></div></li></ul>
+              <div class="latest-job-box"><h2 class="simillar-job-head">Related Companies Hiring Now</h2>
+                <ul class="simillar-jobs sj-rows"><li><a><span class="sj-t">Injection Moulding Machine Attendant</span></a></li></ul></div>
+            </div>
+            <div class="right-ad"><h2>Career Advice</h2><p>How to write a CV for product development roles in SolidWorks.</p></div>
+          </div></div></section></body></html>"""
+        text = jm.extract_main_text(page)
+        self.assertIn("welding procedure", text)
+        for noise in ("Injection", "Banking", "SolidWorks", "Career Advice"):
+            self.assertNotIn(noise, text)
+        self.assertNotIn("Injection moulding", jm.find_skills(text))
+
+    def test_expired_myjobmag_page_has_no_skills(self):
+        page = """<html><body><div id="search" class="dsearch-class2"><form class="search-form"><select>
+          <option>Injection Moulding</option><option>Mechanical Engineering</option></select></form></div>
+          <section id="read-job-section"><div class="right-ad"><p>Learn SolidWorks prototyping today</p></div></section></body></html>"""
+        self.assertEqual(jm.find_skills(jm.extract_main_text(page)), [])
+
+    def test_related_jobs_inside_the_article_are_dropped(self):
+        page = f"""<html><body><article class="job"><div class="entry-content"><div id="wpjb-main">
+          <div class="wpjb-job-content"><div class="wpjb-job-text"><p>{self.ADVERT}</p></div></div>
+          <div class="wpjb-job-content wpjb-related-jobs"><h3>Related Jobs</h3><a>CNC Machinist</a><a>AutoCAD Draughtsman</a></div>
+          <div id="jp-relatedposts" class="jp-relatedposts"><a>3D printing technician</a></div>
+          <div class="sharedaddy sd-sharing-enabled">Share this</div></div></div></article></body></html>"""
+        text = jm.extract_main_text(page)
+        self.assertIn("welding procedure", text)
+        for noise in ("CNC Machinist", "AutoCAD", "3D printing", "Share this"):
+            self.assertNotIn(noise, text)
+
+    def test_page_builder_widget_wrapper_is_not_mistaken_for_noise(self):
+        page = f"""<html><body><div class="elementor-widget elementor-widget-container widget-area">
+          <h1>Welding Engineer</h1><p>{self.ADVERT}</p></div><div class="widget-area">Latest posts: CNC jobs</div></body></html>"""
+        text = jm.extract_main_text(page)
+        self.assertIn("welding procedure", text)
+        self.assertNotIn("CNC jobs", text)
+
+    def test_career_point_posts_list_is_dropped(self):
+        page = f"""<html><body><article class="entry single-entry"><div class="entry-content">
+          <div class="kb-row-layout-wrap"><h1>Welding Engineer Job</h1><p>Choose your goal below:</p>
+            <div class="kb-buttons-wrap header-buttons"><a>Browse Latest Jobs</a></div></div>
+          <div class="kb-row-layout-wrap"><p>{self.ADVERT}</p></div>
+          <ul class="wp-block-kadence-posts kb-posts"><li class="kb-post-list-item"><article class="entry loop-entry">
+            <h3 class="entry-title"><a>AutoCAD Draughtsman Job</a></h3></article></li></ul></div></article></body></html>"""
+        text = jm.extract_main_text(page)
+        self.assertIn("welding procedure", text)
+        self.assertNotIn("AutoCAD", text)
+        self.assertNotIn("Browse Latest Jobs", text)
+
+    def test_jobposting_data_wins(self):
+        page = ('<script type="application/ld+json">{"@type":"JobPosting","title":"Welding Engineer","description":"<p>'
+                + self.ADVERT + '</p>"}</script><body><div class="similar">AutoCAD jobs</div><p>Injection moulding</p></body>')
+        self.assertEqual(jm.extract_main_text(page), self.ADVERT)
+
+    def test_generic_skill_alone_in_a_title_is_not_enough(self):
+        me = jm.default_profile()
+        src = {"name": "s", "type": "html"}
+        J = lambda t: jm.Job(title=t, url="https://x.example/1", source="s")
+        self.assertFalse(jm.is_candidate(J("Product Development Officer - Consolidated Bank"), src, me))
+        self.assertFalse(jm.is_candidate(J("Materials Handler"), src, me))
+        self.assertTrue(jm.is_candidate(J("AutoCAD Draughtsman"), src, me))        # a tool in the title still counts
+        self.assertTrue(jm.is_candidate(J("Maintenance Engineer"), src, me))       # via the role keywords
+        self.assertTrue(jm.is_candidate(J("Product Design Engineer"), src, me))

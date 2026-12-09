@@ -17,23 +17,21 @@ A daily scraper for Kenyan job portals and career pages. It finds mechanical eng
 |---|---|
 | BrighterMonday Kenya | Engineering category + keyword searches |
 | MyJobMag Kenya | Engineering category + keyword searches |
-| KenyaJob.com | Job listings page |
-| Careerjet Kenya (aggregator) | Keyword searches |
-| Career Point Kenya, JobWeb Kenya, Corporate Staffing, Opportunities for Young Kenyans, Jobs in Kenya | RSS feed + WordPress keyword-search feeds |
+| Career Point Kenya, JobWeb Kenya, Corporate Staffing, Jobs in Kenya | RSS feed + WordPress keyword-search feeds |
 | ReliefWeb (NGO/UN jobs in Kenya) | RSS feed |
 | **KenGen** | Careers portal, MyJobMag company page, and a "KenGen" search on every job blog |
 | **Bamburi Cement** | Careers page, MyJobMag company page, and a "Bamburi" search on every job blog |
 
 Search terms (`SEARCH_TERMS`) and the role and skill lists come from the CV and portfolio in this repo: CAD tools (SolidWorks, AutoCAD, Inventor, Fusion 360, Revit), design and drafting, 3D modelling, FEA/CFD simulation, prototyping, sheet-metal fabrication, machining, laser cutting, manufacturing, maintenance, graduate-engineer roles and CAD training. Graphic-design jobs are supported but off by default (`INCLUDE_GRAPHIC_DESIGN`). Employers to follow are in `WATCH_COMPANIES`: a post naming one of them (e.g. "13 Vacancies Open At KenGen") is opened and sent if it has a matching role or skill.
 
-Search terms are in `SEARCH_TERMS`; the WordPress blogs are in `WORDPRESS_JOB_SITES` (add any other WordPress job blog by its homepage URL). Not included: LinkedIn, Indeed and Glassdoor (they block scrapers and forbid it in their terms; use their own saved-search alerts) and Fuzu (pages are built with JavaScript).
+Search terms are in `SEARCH_TERMS`; the WordPress blogs are in `WORDPRESS_JOB_SITES` (add any other WordPress job blog by its homepage URL). Not included: KenyaJob.com, Careerjet and Opportunities for Young Kenyans (they show a Cloudflare or "verification required" check to automated requests from GitHub's servers, so they always returned nothing; use their own email alerts), LinkedIn, Indeed and Glassdoor (they block scrapers and forbid it in their terms; use their own saved-search alerts) and Fuzu (pages are built with JavaScript).
 
 ## How it decides
 
 1. **Collect:** reads each source in `SOURCES`. RSS feeds are parsed directly. For HTML listing pages, job links are found with a URL regex (`link_pattern`), which survives layout changes better than CSS class names.
 2. **Candidate:** the title matches a `ROLE_KEYWORDS` pattern (mechanical, CAD, draughtsman, manufacturing, production/process/maintenance engineer, CNC, ...) or a skill.
 3. **Fresh posts only:** skips adverts posted more than **30 days** ago (`MAX_JOB_AGE_DAYS`; `0` turns it off), and adverts whose closing date has passed. The date comes from the feed (RSS `pubDate`), the listing card (*"3 days ago"*, *"Posted: 12 Nov 2026"*), or the job page (the `datePosted`/`validThrough` that job boards publish for Google, or the blog post's publish date). An advert with no readable date is kept, so nothing is lost when a site hides its dates. Alerts show the date, e.g. 🗓 *posted 3 days ago · closes 20 Dec*.
-4. **Details:** opens each candidate's job page (up to `MAX_DETAIL_FETCHES` per run) to read the full requirements.
+4. **Details:** opens each candidate's job page (up to `MAX_DETAIL_FETCHES` per run) to read the full requirements. Only the advert itself is read: the job data boards publish for Google (JobPosting) if there is one, otherwise the advert's own block, with sidebars, "related/similar jobs" lists, search forms, share buttons and comments removed (`_NOISE`, `_ADVERT_SELECTORS`). So a skill named in another job's sidebar link can't make a job match. Broad skills (product development, maintenance, materials, manufacturing processes) count in the description but not on their own in a title (`TITLE_GENERIC_SKILLS`).
 5. **EBK filter:** skips the job if the text mentions EBK, ERB, the Engineers Board of Kenya or "registered engineer" as a requirement. A sentence like *"EBK registration is an added advantage"* does **not** cause a skip, unless that sentence also says *must/required/mandatory*. Set `SKIP_EBK_EVEN_IF_OPTIONAL = True` to skip every mention.
 6. **Skill filter:** sends the job only if a `SKILL_KEYWORDS` entry matches (SolidWorks, AutoCAD, prototyping, Inventor, Fusion 360, CATIA, Creo, ANSYS, GD&T, CNC, 3D printing, ...). Set `REQUIRE_SKILL_MATCH = False` to accept any role match.
 7. **No repeats:** stores sent and rejected jobs in `seen_jobs.json` (tracking parameters are stripped from URLs). If alert delivery fails, the matches are retried on the next run.
@@ -56,7 +54,7 @@ You review each pack and send it yourself; nothing is ever sent to an employer a
 - Turn off with `APPLICATION_PACKS = False`, or for one run with `--no-packs`.
 - Preview without sending: `python job_monitor.py --dry-run --packs-dir packs-preview`.
 - Needs Node.js 18+ and the rest of this repository (the CV data and `js/cv-tailor-core.js`). PDFs need Chrome or Chromium (GitHub's runners have it; set `CHROME_PATH` if yours is elsewhere). Without Chrome the CV and letter are sent as HTML files you can open and print.
-- To change what's on the CV, edit `content/cv.js` (and the projects and certificates) as for the website: the packs use the same data.
+- Your packs use the CV from the **live website** (nexuscadstudio.github.io): the workflow checks it out and points `CV_SITE_ROOT` at it, so editing the CV on the website is enough. If that checkout fails, or `CV_SITE_ROOT` isn't set (e.g. a local run), the copy of the CV data in this repository (`content/cv.js`, projects, certificates) is used instead.
 
 ## Clients (multi-user)
 

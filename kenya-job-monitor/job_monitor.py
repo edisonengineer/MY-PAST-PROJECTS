@@ -71,8 +71,8 @@ ENV_FILE = BASE_DIR / ".env"
 # Search terms — built from Edison's CV and portfolio (content/cv.js, projects/,
 # blog/): mechanical design, CAD/3D modelling, simulation, prototyping,
 # sheet-metal fabrication & machining, manufacturing, BIM, CAD training.
-# Every term is searched on BrighterMonday, MyJobMag, Careerjet and each
-# WordPress job blog (≈8 requests per term), so keep the list focused.
+# Every term is searched on BrighterMonday, MyJobMag and each
+# WordPress job blog (≈6 requests per term), so keep the list focused.
 # -----------------------------------------------------------------------------
 SEARCH_TERMS = [
     # CAD / 3D modelling tools
@@ -106,7 +106,6 @@ WORDPRESS_JOB_SITES = {
     "Career Point Kenya": "https://www.careerpointkenya.co.ke",
     "JobWeb Kenya": "https://www.jobwebkenya.com",
     "Corporate Staffing Services": "https://www.corporatestaffing.co.ke",
-    "Opportunities for Young Kenyans": "https://www.opportunitiesforyoungkenyans.co.ke",
     "Jobs in Kenya": "https://www.jobsinkenya.co.ke",
 }
 
@@ -131,9 +130,6 @@ def _search_sources(terms: list[str] | None = None, companies: Iterable[str] | N
                 {"name": f"MyJobMag search: {t}", "type": "html",
                  "url": f"https://www.myjobmag.co.ke/search/jobs?q={q}",
                  "link_pattern": r"/job/[\w-]+", "may_be_empty": True},
-                {"name": f"Careerjet Kenya search: {t}", "type": "html",
-                 "url": f"https://www.careerjet.co.ke/search/jobs?s={q}&l=Kenya",
-                 "link_pattern": r"/jobad/\w+", "may_be_empty": True},
             ]
         if t not in BOARD_ONLY_TERMS:
             out += [
@@ -160,12 +156,6 @@ SOURCES: list[dict] = [
         "type": "html",
         "url": "https://www.myjobmag.co.ke/jobs-by-field/engineering",
         "link_pattern": r"/job/[\w-]+",
-    },
-    {
-        "name": "KenyaJob – Engineering",
-        "type": "html",
-        "url": "https://www.kenyajob.com/job-vacancies-kenya",
-        "link_pattern": r"/job-vacancies-kenya/[\w-]+-\d+",
     },
     # ---- WordPress job blogs: front-page feeds ------------------------------
     *[
@@ -225,7 +215,7 @@ SOURCES: list[dict] = [
 # (or names a WATCH_COMPANIES employer).
 ROLE_KEYWORDS = [
     # Mechanical & design engineering
-    r"mechanical", r"mechatronic", r"design engineer", r"product (design|develop)",
+    r"mechanical", r"mechatronic", r"design engineer", r"product (design|development) (engineer|technologist|technician|specialist|intern)|product designer",
     r"industrial design", r"r\s?&\s?d\b", r"research (engineer|technologist|scientist)",
     r"engineering (graduate|trainee|intern|assistant|technologist|officer)",
     r"graduate (engineer|trainee|mechanical)", r"technologist",
@@ -325,6 +315,10 @@ EBK_REQUIRED_HINTS = r"\bmust\b|\brequired\b|mandatory|\bessential\b|a requireme
 SKIP_EBK_EVEN_IF_OPTIONAL = False
 
 # Words in a title that mean "not for me" (case-insensitive regexes).
+# Skills too general to make a job title a candidate on their own ("Product Development Officer"
+# at a bank). They still count in the advert's text once the title matched a role.
+TITLE_GENERIC_SKILLS = {"Product development", "Maintenance", "Materials", "Manufacturing processes"}
+
 EXCLUDE_TITLE_PATTERNS: list[str] = [
     # r"\bdirector\b",
     # r"\bsales\b",
@@ -862,13 +856,51 @@ def parse_html_listing(page: str, source: dict) -> list[Job]:
     return list(found.values())
 
 
+# Parts of a job page that are not the advert: lists of other jobs, sidebars, share and
+# subscribe boxes, pop-ups. MyJobMag's "similar jobs" list once made a lecturer post match.
+_NOISE = re.compile(r"related|similar|simillar|latest-job|recent-?(jobs|posts)|more-jobs|sidebar|widget-area|right-ad|"
+                    r"share|sharedaddy|jp-relatedposts|subscri|newsletter|pop-|popup|modal|comment|breadcrumb|"
+                    r"\bsearch\b|search-form|dsearch|cookie|kb-posts|kadence-posts|loop-entry|post-list|header-buttons", re.I)
+# Where boards put the advert itself (first one with real text wins)
+_ADVERT_SELECTORS = ["#printable", ".job-description", ".job-details", ".wpjb-job-text", "[itemprop=description]",
+                     ".job_description", ".job-desc", ".single-job-content", ".entry-content", "article", "main", "#content"]
+
+
+def _jsonld_description(soup) -> str:
+    for tag in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(tag.string or tag.get_text() or "")
+        except (ValueError, TypeError):
+            continue
+        for node in _walk_ld(data):
+            kind = node.get("@type")
+            if "JobPosting" in (kind if isinstance(kind, list) else [kind]) and node.get("description"):
+                return clean_text(BeautifulSoup(str(node["description"]), "html.parser").get_text(" "))
+    return ""
+
+
 def extract_main_text(page: str) -> str:
-    """Visible text of a job detail page, without nav/footer/scripts."""
+    """The advert's own text: the board's JobPosting data if it has it, else the advert's
+    container, without menus, forms, sidebars or lists of other jobs."""
     soup = BeautifulSoup(page, "html.parser")
-    for tag in soup(["script", "style", "noscript", "nav", "footer", "header", "form", "aside"]):
+    ld = _jsonld_description(soup)
+    if len(ld) >= 120:
+        return ld
+    for tag in soup(["script", "style", "noscript", "nav", "footer", "form", "aside", "iframe"]):
         tag.decompose()
-    main = soup.find("article") or soup.find("main") or soup.body or soup
-    return clean_text(main.get_text(" "))
+    body = soup.body or soup
+    for el in body.find_all(True):
+        if getattr(el, "decomposed", False):      # inside a part already removed
+            continue
+        marks = " ".join([el.get("id") or ""] + list(el.get("class") or []))
+        # Never a part holding the advert's heading or text: page builders put "widget" classes around it
+        if marks and _NOISE.search(marks) and not el.find("h1") and not any(el.select_one(x) for x in _ADVERT_SELECTORS[:7]):
+            el.decompose()
+    for sel in _ADVERT_SELECTORS:
+        el = body.select_one(sel)
+        if el is not None and len(el.get_text(" ", strip=True)) >= 200:
+            return clean_text(el.get_text(" "))
+    return clean_text(body.get_text(" "))
 
 
 # ---------- Filtering --------------------------------------------------------
@@ -889,7 +921,8 @@ def is_candidate(job: Job, source: dict, profile: Profile | None = None) -> bool
         return True
     if watched_company(job.title, p.watch_companies):   # e.g. "13 Vacancies Open At KenGen"
         return True
-    return any_match(p.role_keywords, job.title) or (p.skills_in_title and any_match(p.skill_keywords.values(), job.title))
+    title_skills = (v for k, v in p.skill_keywords.items() if k not in TITLE_GENERIC_SKILLS)
+    return any_match(p.role_keywords, job.title) or (p.skills_in_title and any_match(title_skills, job.title))
 
 
 def find_skills(text: str, skills: dict | None = None) -> list[str]:
