@@ -13,6 +13,10 @@ on:
         type: choice
         options: [normal, sample]
         default: normal
+      skip:
+        description: "sample mode only: leave out adverts naming any of these words, comma-separated (e.g. a company you've already had a sample for)"
+        type: string
+        default: ""
 concurrency: job-monitor
 jobs:
   run:
@@ -47,8 +51,9 @@ jobs:
           path: kenya-job-monitor/seen_jobs.json
           key: seen-jobs-${{ github.run_id }}
           restore-keys: seen-jobs-
-      - run: python job_monitor.py ${{ inputs.mode == 'sample' && '--sample-pack' || '' }}
+      - run: python job_monitor.py ${{ inputs.mode == 'sample' && '--sample-pack --sample-skip "$SAMPLE_SKIP"' || '' }}
         env:
+          SAMPLE_SKIP: ${{ inputs.skip }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

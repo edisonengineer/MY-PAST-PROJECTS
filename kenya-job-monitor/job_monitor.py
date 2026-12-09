@@ -1546,15 +1546,18 @@ SAMPLE_ADVERT = Job(
 )
 
 
-def sample_pack(fetcher: "Fetcher", profile: Profile) -> int:
+def sample_pack(fetcher: "Fetcher", profile: Profile, skip: Iterable[str] = ()) -> int:
     """Send one sample alert + application pack to profile: the best recent real match (even if it
-    was sent before), else SAMPLE_ADVERT. Remembers nothing."""
+    was sent before), else SAMPLE_ADVERT. Adverts naming any word in skip (e.g. a company you've
+    already seen a sample for) are left out. Remembers nothing."""
+    skip = [w.strip().lower() for w in skip if w.strip()]
     log.info("[%s] Sample pack: looking for a recent real advert that matches", profile.id)
     state = {"source_empty_runs": {}, "clients": {}}
     quick = [s for s in SOURCES if "search" not in s["name"].lower()]
     jobs, _ = collect(fetcher, state, quick)
     candidates = [j for j in jobs if is_candidate(j, j.src, profile) and not too_old(j)][:15]
     found = evaluate(candidates, fetcher, state, True, [profile])[profile.id]
+    found = [j for j in found if not any(w in f"{j.title} {j.url} {j.text}".lower() for w in skip)]
     found.sort(key=lambda j: (len(j.skills), len(j.text)), reverse=True)
     if found:
         job, note = found[0], "a real recent advert (you may have had it already)"
@@ -1574,6 +1577,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--test-alert", action="store_true", help="send a test alert to every active profile and exit")
     ap.add_argument("--sample-pack", action="store_true",
                     help="send one sample alert with its CV, cover letter and email to you (or --client) and exit; remembers nothing")
+    ap.add_argument("--sample-skip", help="with --sample-pack: leave out adverts naming any of these comma-separated words (e.g. a company)")
     ap.add_argument("--client", help="run for this profile id only (e.g. c01)")
     ap.add_argument("--no-details", action="store_true", help="don't open individual job pages")
     ap.add_argument("--no-packs", action="store_true", help="don't build application packs")
@@ -1601,7 +1605,7 @@ def main(argv: list[str] | None = None) -> int:
         if target is None:
             log.error("No profile to send the sample to")
             return 1
-        return sample_pack(fetcher, target)
+        return sample_pack(fetcher, target, (args.sample_skip or "").split(","))
 
     if args.test_alert:
         demo = Job(title="TEST – your job alerts are connected",

@@ -583,6 +583,22 @@ class SamplePackTests(unittest.TestCase):
         self.assertEqual(sent["alert"][0][0].url, "https://b.example/cad")
         self.assertIn("real recent advert", sent["alert"][1])
 
+    def test_skip_leaves_out_a_named_company(self):
+        sent = {}
+        src = {"name": "Feed", "url": "https://feed.example/", "type": "rss"}
+        item = ('<item><title>{t}</title><link>{u}</link><description>AutoCAD and SolidWorks drawings. '
+                + "x " * 450 + '</description></item>')
+        rss = ('<?xml version="1.0"?><rss version="2.0"><channel>'
+               + item.format(t="Mechanical Engineer at Octavia Carbon", u="https://b.example/octavia")
+               + item.format(t="CAD Draughtsman", u="https://b.example/cad") + '</channel></rss>')
+        fetcher = mock.Mock()
+        fetcher.get.side_effect = lambda u: rss if u == src["url"] else ""
+        with mock.patch.object(jm, "SOURCES", [src]), \
+             mock.patch.object(jm, "notify", lambda jobs, s, header, profile=None: sent.setdefault("alert", (jobs, header)) or True), \
+             mock.patch.object(jm, "send_packs", lambda jobs, s, profile=None: 1):
+            self.assertEqual(jm.sample_pack(fetcher, jm.default_profile(), ["octavia", " "]), 0)
+        self.assertEqual(sent["alert"][0][0].url, "https://b.example/cad")
+
 
 class FieldPresetTests(unittest.TestCase):
     def client(self, field, ebk=False, keywords=""):
