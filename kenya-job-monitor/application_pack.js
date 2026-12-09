@@ -198,12 +198,27 @@ function buildPack(master, job, outDir, chrome) {
     };
 }
 
+/* Your CV as the live website has it: CV_SITE_ROOT is a checkout of
+   nexuscadstudio.github.io (the workflow makes one). Without it, or if it
+   can't be read, this repository's copy of the CV data is used. */
+function websiteMaster() {
+    const site = process.env.CV_SITE_ROOT;
+    if (site) {
+        try {
+            return require(path.join(site, 'tools', 'cv-master.js')).buildMaster(site);
+        } catch (e) {
+            console.error(`CV_SITE_ROOT (${site}) could not be read, using this repository's CV: ${e.message}`);
+        }
+    }
+    return CVM.buildMaster(ROOT);
+}
+
 /* Your website CV (no cv_file), or a client's CV: a CV tailor backup file
    ({"format":"nexus-cv-tailor","cv":{...}}) or a bare raw CV. */
 function masterFor(cvFile, cache) {
     const key = cvFile || 'website';
     if (!cache.has(key)) {
-        if (!cvFile) cache.set(key, CVM.buildMaster(ROOT));
+        if (!cvFile) cache.set(key, websiteMaster());
         else {
             const data = JSON.parse(fs.readFileSync(cvFile, 'utf8'));
             const raw = data && data.format === 'nexus-cv-tailor' ? data.cv : data;

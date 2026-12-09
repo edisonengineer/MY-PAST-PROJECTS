@@ -23,6 +23,13 @@ jobs:
         working-directory: kenya-job-monitor
     steps:
       - uses: actions/checkout@v4
+      # Your own application packs use the CV from the live website
+      # (if this checkout fails, the CV data in this repository is used)
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: nexuscadstudio/nexuscadstudio.github.io
+          path: site-live
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -49,6 +56,7 @@ jobs:
           CLIENTS_JSON: ${{ secrets.CLIENTS_JSON }}
           # Clients who connect from the website's CV tailor (key from the sheet's menu)
           ALERTS_KEY: ${{ secrets.ALERTS_KEY }}
+          CV_SITE_ROOT: ${{ github.workspace }}/site-live
       - uses: actions/cache/save@v4
         if: always()
         with:
