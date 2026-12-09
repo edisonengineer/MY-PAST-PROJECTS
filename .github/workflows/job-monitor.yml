@@ -23,6 +23,11 @@ jobs:
           cache: pip
           cache-dependency-path: kenya-job-monitor/requirements.txt
       - run: pip install -r requirements.txt
+      # Application packs (tailored CV + cover letter PDFs) use the website's CV tailor
+      # in Node.js and print with the runner's preinstalled Google Chrome.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
       # Remember which jobs were already alerted between runs
       - uses: actions/cache/restore@v4
         with:

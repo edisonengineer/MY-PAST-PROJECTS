@@ -29,6 +29,8 @@ import json
 import logging
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -338,6 +340,14 @@ USER_AGENT = (
 SEEN_RETENTION_DAYS = 120      # forget alerted jobs after this many days
 QUIET_SOURCE_WARN_RUNS = 3     # warn when a source yields 0 links this many runs in a row
 
+# Application packs: for each match, a tailored CV (PDF), cover letter (PDF) and
+# ready-to-send email, built by the website's CV tailor from your real CV data
+# (needs Node.js; PDFs need Chrome/Chromium, otherwise HTML files are sent).
+APPLICATION_PACKS = True
+MAX_PACKS_PER_RUN = 8          # the rest still get the normal alert
+PACK_SCRIPT = BASE_DIR / "application_pack.js"
+CV_TAILOR_URL = "https://edisonengineer.github.io/MY-PAST-PROJECTS/cv-tailor/"
+
 # =============================================================================
 # Internals
 # =============================================================================
@@ -354,6 +364,7 @@ class Job:
     company: str = ""
     skills: list[str] = field(default_factory=list)
     src: dict = field(default_factory=dict, repr=False)   # the SOURCES entry it came from
+    text: str = field(default="", repr=False)              # full advert text (for application packs)
 
     @property
     def key(self) -> str:
@@ -672,6 +683,145 @@ def send_telegram(token: str, chat_id: str, jobs: list[Job], session: requests.S
     return ok
 
 
+# ---------- Application packs -----------------------------------------------
+
+def build_packs(jobs: list[Job], out_dir: Path) -> list[dict]:
+    """Run application_pack.js for these jobs. Returns its JSON list ([] on any problem)."""
+    node = shutil.which("node")
+    if not APPLICATION_PACKS or not jobs:
+        return []
+    if not node or not PACK_SCRIPT.exists():
+        log.warning("Application packs skipped: Node.js or %s not found", PACK_SCRIPT.name)
+        return []
+    payload = [{"id": j.key, "title": j.title, "company": j.company, "url": j.url,
+                "text": (j.text or j.title)[:20000]} for j in jobs]
+    jobs_file = out_dir / "jobs.json"
+    jobs_file.write_text(json.dumps(payload), encoding="utf-8")
+    try:
+        r = subprocess.run([node, str(PACK_SCRIPT), str(jobs_file), str(out_dir)],
+                           capture_output=True, text=True, timeout=900)
+    except subprocess.TimeoutExpired:
+        log.error("Application packs timed out")
+        return []
+    if r.stderr.strip():
+        log.warning("application_pack.js: %s", r.stderr.strip()[:500])
+    if r.returncode != 0:
+        log.error("application_pack.js failed (exit %s)", r.returncode)
+        return []
+    try:
+        return json.loads(r.stdout or "[]")
+    except json.JSONDecodeError:
+        log.error("application_pack.js returned invalid JSON")
+        return []
+
+
+def pack_message(job: Job, pack: dict, html_mode: bool) -> str:
+    """Summary sent with the PDFs. html_mode: Telegram HTML; otherwise Discord markdown."""
+    e = html.escape if html_mode else (lambda x: x)
+    b = (lambda x: f"<b>{x}</b>") if html_mode else (lambda x: f"**{x}**")
+    fit = pack.get("fit", {})
+    em = pack.get("email", {})
+    role = pack.get("role") or job.title
+    lines = [b(e(f"📄 Application pack: {role}" + (f" at {pack['company']}" if pack.get("company") else "")))]
+    lines.append(f"🔗 {e(job.url)}")
+    lines.append(f"✅ Fit {fit.get('coverage', '?')}% · matched: {e(', '.join(fit.get('matched', [])[:8]) or '–')}")
+    if fit.get("gaps"):
+        lines.append(f"❌ Not on your CV (never claimed): {e(', '.join(fit['gaps'][:6]))}")
+    for c in fit.get("checks", []):
+        lines.append(f"⚠️ {e(c)}")
+    if pack.get("general"):
+        lines.append("⚠️ This post lists several vacancies: the CV is tailored to the whole post. "
+                     "Choose your role and adjust in the CV tailor.")
+    lines.append("")
+    lines.append(f"✉️ To: {e(em['to'])} (found in the advert; check it)" if em.get("to")
+                 else "✉️ No email in the advert: apply the way the advert says (portal / link).")
+    subjects = em.get("subjects") or []
+    if subjects:
+        lines.append(f"Subject: {e(subjects[0])}")
+    body = em.get("body", "")
+    if body:
+        lines.append(f"<pre>{e(body)}</pre>" if html_mode else f"```\n{body}\n```")
+    lines.append(("Review before sending. Every fact comes from your website CV. Fine-tune: " + CV_TAILOR_URL))
+    return "\n".join(lines)
+
+
+def send_pack_telegram(token: str, chat_id: str, job: Job, pack: dict, session: requests.Session) -> bool:
+    api = f"https://api.telegram.org/bot{token}"
+    text = pack_message(job, pack, html_mode=True)
+    if len(text) > 4000:  # keep within Telegram's limit: drop the email body block
+        text = re.sub(r"<pre>.*?</pre>", "(email text too long for one message: see the cover letter)", text, flags=re.S)
+    r = session.post(f"{api}/sendMessage", timeout=REQUEST_TIMEOUT, data={
+        "chat_id": chat_id, "text": text[:4096], "parse_mode": "HTML", "disable_web_page_preview": "true"})
+    ok = r.ok
+    if not ok:
+        log.error("Telegram pack message error %s: %s", r.status_code, r.text[:200])
+    for f in pack.get("files", []):
+        path = Path(f)
+        if not path.exists():
+            continue
+        with path.open("rb") as fh:
+            r = session.post(f"{api}/sendDocument", timeout=120,
+                             data={"chat_id": chat_id}, files={"document": (path.name, fh)})
+        if not r.ok:
+            log.error("Telegram file error %s: %s", r.status_code, r.text[:200])
+            ok = False
+        time.sleep(1)
+    return ok
+
+
+def send_pack_discord(webhook: str, job: Job, pack: dict, session: requests.Session) -> bool:
+    text = pack_message(job, pack, html_mode=False)
+    if len(text) > 1990:
+        text = re.sub(r"```.*?```", "(email text: see the cover letter)", text, flags=re.S)[:1990]
+    files, handles = {}, []
+    try:
+        for i, f in enumerate(pack.get("files", [])):
+            path = Path(f)
+            if path.exists():
+                fh = path.open("rb")
+                handles.append(fh)
+                files[f"files[{i}]"] = (path.name, fh)
+        r = session.post(webhook, timeout=120, files=files,
+                         data={"payload_json": json.dumps({"username": "Kenya Job Monitor", "content": text})})
+    finally:
+        for fh in handles:
+            fh.close()
+    if r.status_code >= 300:
+        log.error("Discord pack error %s: %s", r.status_code, r.text[:200])
+        return False
+    return True
+
+
+def send_packs(jobs: list[Job], session: requests.Session) -> int:
+    """Build and send application packs for up to MAX_PACKS_PER_RUN jobs. Returns packs sent."""
+    discord = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+    tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    tg_chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not discord and not (tg_token and tg_chat):
+        return 0
+    chosen = jobs[:MAX_PACKS_PER_RUN]
+    with tempfile.TemporaryDirectory(prefix="packs-") as tmp:
+        packs = build_packs(chosen, Path(tmp))
+        by_id = {p.get("id"): p for p in packs}
+        sent = 0
+        for job in chosen:
+            pack = by_id.get(job.key)
+            if not pack:
+                continue
+            try:
+                ok = False
+                if tg_token and tg_chat:
+                    ok = send_pack_telegram(tg_token, tg_chat, job, pack, session) or ok
+                if discord:
+                    ok = send_pack_discord(discord, job, pack, session) or ok
+                sent += ok
+            except requests.RequestException as e:
+                log.error("Sending pack failed: %s", e)
+            time.sleep(1)
+    log.info("Application packs sent: %d of %d", sent, len(chosen))
+    return sent
+
+
 def notify_text(text: str, session: requests.Session) -> None:
     """Plain-text message (used for health warnings)."""
     discord = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
@@ -773,6 +923,7 @@ def evaluate(jobs: list[Job], fetcher: Fetcher, state: dict, fetch_details: bool
             log.debug("SKIP (no skill keyword): %s", job.title)
             state["rejected"][job.key] = now
             continue
+        job.text = text
         log.info("MATCH: %s  [%s]  %s", job.title, ", ".join(job.skills) or "role", job.url)
         matches.append(job)
     return matches
@@ -783,6 +934,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="print matches; send nothing, save nothing")
     ap.add_argument("--test-alert", action="store_true", help="send a test alert and exit")
     ap.add_argument("--no-details", action="store_true", help="don't open individual job pages")
+    ap.add_argument("--no-packs", action="store_true", help="don't build application packs")
+    ap.add_argument("--packs-dir", help="with --dry-run: write application packs to this folder to preview them")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
 
@@ -810,6 +963,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         for j in matches:
             print(f"- {j.title} [{', '.join(j.skills)}]\n  {j.url}")
+        if args.packs_dir and matches and not args.no_packs:
+            out = Path(args.packs_dir)
+            out.mkdir(parents=True, exist_ok=True)
+            for p in build_packs(matches[:MAX_PACKS_PER_RUN], out):
+                print(f"  pack: {p.get('role') or '(general)'} @ {p.get('company') or '?'} -> {', '.join(p.get('files', []))}")
         return 0
 
     if matches:
@@ -818,6 +976,8 @@ def main(argv: list[str] | None = None) -> int:
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             for j in matches:
                 state["seen"][j.key] = {"t": now, "title": j.title, "url": j.url}
+            if not args.no_packs:
+                send_packs(matches, fetcher.session)
         else:
             log.error("Alerts not delivered; matches will be retried next run")
     if quiet_sources:

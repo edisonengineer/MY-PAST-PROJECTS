@@ -5,6 +5,7 @@ A daily scraper for Kenyan job portals and career pages. It finds mechanical eng
 | File | What it is |
 |---|---|
 | `job_monitor.py` | The monitor. All settings are in the `CONFIGURATION` block at the top. |
+| `application_pack.js` | Builds the application packs (tailored CV, cover letter, email) with the website's CV tailor. |
 | `test_job_monitor.py` | Offline tests: `python -m unittest test_job_monitor -v` |
 | `.env.example` | Template for your webhook/bot secrets. |
 | `../.github/workflows/job-monitor.yml` | The daily GitHub Actions schedule (enabled; see below). |
@@ -39,6 +40,21 @@ Search terms are in `SEARCH_TERMS`; the WordPress blogs are in `WORDPRESS_JOB_SI
 It waits 2 s between requests to the same site, follows `robots.txt`, and retries with backoff.
 
 > **The source URLs and link patterns were not tested against the live sites**, because the build environment could not reach them. Test them on your first run (`--dry-run -v`, below). If a source shows `0 listings`, open the page in a browser, copy the URL of one job, and change that source's `link_pattern` to match it (e.g. `r"/listings/[\w-]+"`). JavaScript-only sites (such as Fuzu) return no links to a plain HTTP scraper, so they are not included.
+
+## Application packs (tailored CV, cover letter and email)
+
+For every new match (up to `MAX_PACKS_PER_RUN` = 8 per run), a second Telegram/Discord message brings:
+
+- **A tailored one-page CV (PDF)** and **a cover letter (PDF)**, built by the website's own CV tailor (`js/cv-tailor-core.js`) from the master CV data (`content/cv.js`, projects, certificates). Lines are picked and ordered for the advert and trimmed to fit one page. Nothing is invented: every line is a line of your real CV, skills you don't have are never claimed, and prep courses never count as certifications.
+- **The fit:** which of the advert's tools and skills your CV proves, what's missing, and checks such as "asks for 3+ years' experience".
+- **The application email:** the recipient address (only if the advert gives one, and never the job site's own address), a subject line and the email text, ready to copy.
+
+You review each pack and send it yourself; nothing is ever sent to an employer automatically. For a post that lists several vacancies (e.g. "7 Vacancies Open At KenGen") the pack is tailored to the whole post, so choose the role and fine-tune it in the CV tailor on your website.
+
+- Turn off with `APPLICATION_PACKS = False`, or for one run with `--no-packs`.
+- Preview without sending: `python job_monitor.py --dry-run --packs-dir packs-preview`.
+- Needs Node.js 18+ and the rest of this repository (the CV data and `js/cv-tailor-core.js`). PDFs need Chrome or Chromium (GitHub's runners have it; set `CHROME_PATH` if yours is elsewhere). Without Chrome the CV and letter are sent as HTML files you can open and print.
+- To change what's on the CV, edit `content/cv.js` (and the projects and certificates) as for the website: the packs use the same data.
 
 ## Quick start (locally)
 

@@ -1,5 +1,6 @@
 """Offline tests: python -m unittest test_job_monitor -v"""
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -192,6 +193,78 @@ class NotifierTests(unittest.TestCase):
             self.assertTrue(jm.send_discord("https://discord/webhook", jobs, session, "hdr"))
         self.assertEqual(session.post.call_count, 3)
         self.assertEqual(len(session.post.call_args_list[0].kwargs["json"]["embeds"]), 10)
+
+
+JD = ("Mechanical Design Engineer at Acme Manufacturing Ltd, Nairobi. Responsibilities: 3D models and 2D drawings "
+      "in SolidWorks, prototyping and sheet metal fabrication. Requirements: BSc Mechanical Engineering, SolidWorks, "
+      "AutoCAD, DFM. ANSYS preferred. Send your CV to jobs@acme.co.ke or info@jobsite.example")
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js not installed")
+class ApplicationPackTests(unittest.TestCase):
+    def test_builds_cv_letter_and_email(self):
+        job = jm.Job(title="Mechanical Design Engineer Job at Acme Manufacturing Ltd",
+                     url="https://www.jobsite.example/job/1", source="S", text=JD)
+        with tempfile.TemporaryDirectory() as tmp:
+            packs = jm.build_packs([job], Path(tmp))
+            self.assertEqual(len(packs), 1)
+            p = packs[0]
+            self.assertEqual((p["role"], p["company"]), ("Mechanical Design Engineer", "Acme Manufacturing Ltd"))
+            self.assertIn("SolidWorks", p["fit"]["matched"])
+            self.assertIn("ANSYS", " ".join(p["fit"]["gaps"]))        # a gap, never claimed
+            self.assertEqual(p["email"]["to"], "jobs@acme.co.ke")      # not the job site's own address
+            self.assertEqual(len(p["files"]), 2)
+            for f in p["files"]:
+                self.assertTrue(Path(f).exists() and Path(f).stat().st_size > 1000, f)
+                if f.endswith(".pdf"):
+                    pages = len(__import__("re").findall(rb"/Type\s*/Page(?![s\w])", Path(f).read_bytes()))
+                    self.assertEqual(pages, 1, f)
+
+
+class PackMessageTests(unittest.TestCase):
+    PACK = {"id": "k", "role": "Design <Engineer>", "company": "Acme & Co", "general": False,
+            "fit": {"coverage": 90, "matched": ["SolidWorks"], "gaps": ["ANSYS"], "checks": ["Asks for 3+ years experience."]},
+            "email": {"to": "jobs@acme.co.ke", "subjects": ["Application: Design Engineer"], "body": "Dear Hiring Team,\n<hi>"},
+            "files": []}
+
+    def test_telegram_message_is_escaped(self):
+        job = jm.Job(title="t", url="https://x/1?a=1&b=2", source="S")
+        msg = jm.pack_message(job, self.PACK, html_mode=True)
+        self.assertIn("Design &lt;Engineer&gt; at Acme &amp; Co", msg)
+        self.assertIn("<pre>Dear Hiring Team,\n&lt;hi&gt;</pre>", msg)
+        self.assertIn("jobs@acme.co.ke", msg)
+        self.assertIn("never claimed", msg)
+
+    def test_telegram_sends_message_and_files(self):
+        session = mock.Mock()
+        session.post.return_value = mock.Mock(ok=True, status_code=200)
+        with tempfile.TemporaryDirectory() as tmp:
+            files = []
+            for n in ("CV.pdf", "Cover-Letter.pdf"):
+                (Path(tmp) / n).write_bytes(b"%PDF-1.4 test")
+                files.append(str(Path(tmp) / n))
+            pack = dict(self.PACK, files=files)
+            with mock.patch.object(jm.time, "sleep"):
+                self.assertTrue(jm.send_pack_telegram("T", "C", jm.Job(title="t", url="https://x", source="S"), pack, session))
+        urls = [c.args[0] for c in session.post.call_args_list]
+        self.assertEqual(sum(u.endswith("/sendMessage") for u in urls), 1)
+        self.assertEqual(sum(u.endswith("/sendDocument") for u in urls), 2)
+
+    def test_packs_follow_alerts_but_not_dry_runs(self):
+        tmp = Path(tempfile.mkdtemp())
+        rss = "<rss><channel><item><title>CAD Designer</title><link>https://b.example/1</link>" \
+              "<description>AutoCAD drawings.</description></item></channel></rss>"
+        with mock.patch.multiple(jm, SOURCES=[{"name": "B", "type": "rss", "url": "https://b.example/feed/"}],
+                                 STATE_FILE=tmp / "s.json"), \
+             mock.patch.object(jm.Fetcher, "get", side_effect=lambda u: rss if u.endswith("/feed/") else ""), \
+             mock.patch.object(jm, "notify", return_value=True), \
+             mock.patch.object(jm, "send_packs") as packs:
+            jm.main(["--dry-run"])
+            packs.assert_not_called()
+            jm.main([])
+            packs.assert_called_once()
+            self.assertEqual([j.title for j in packs.call_args.args[0]], ["CAD Designer"])
+            self.assertIn("AutoCAD", packs.call_args.args[0][0].text)
 
 
 if __name__ == "__main__":
