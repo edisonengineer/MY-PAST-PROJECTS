@@ -1,0 +1,108 @@
+# Kenya Mechanical / CAD Job Monitor
+
+A daily scraper for Kenyan job portals and career pages. It finds mechanical engineering, CAD and manufacturing jobs, keeps the ones that mention skills such as **SolidWorks, AutoCAD or prototyping**, and **skips listings that require EBK registration**. New matches go to **Discord** and/or **Telegram**.
+
+| File | What it is |
+|---|---|
+| `job_monitor.py` | The monitor. All settings are in the `CONFIGURATION` block at the top. |
+| `test_job_monitor.py` | Offline tests: `python -m unittest test_job_monitor -v` |
+| `.env.example` | Template for your webhook/bot secrets. |
+| `deploy/github-actions-job-monitor.yml` | A free scheduler you can use instead of PythonAnywhere (see below). |
+
+## How it decides
+
+1. **Collect:** reads each source in `SOURCES`. RSS feeds are parsed directly. For HTML listing pages, job links are found with a URL regex (`link_pattern`), which survives layout changes better than CSS class names.
+2. **Candidate:** the title matches a `ROLE_KEYWORDS` pattern (mechanical, CAD, draughtsman, manufacturing, production/process/maintenance engineer, CNC, ...) or a skill.
+3. **Details:** opens each candidate's job page (up to `MAX_DETAIL_FETCHES` per run) to read the full requirements.
+4. **EBK filter:** skips the job if the text mentions EBK, ERB, the Engineers Board of Kenya or "registered engineer" as a requirement. A sentence like *"EBK registration is an added advantage"* does **not** cause a skip, unless that sentence also says *must/required/mandatory*. Set `SKIP_EBK_EVEN_IF_OPTIONAL = True` to skip every mention.
+5. **Skill filter:** sends the job only if a `SKILL_KEYWORDS` entry matches (SolidWorks, AutoCAD, prototyping, Inventor, Fusion 360, CATIA, Creo, ANSYS, GD&T, CNC, 3D printing, ...). Set `REQUIRE_SKILL_MATCH = False` to accept any role match.
+6. **No repeats:** stores sent and rejected jobs in `seen_jobs.json` (tracking parameters are stripped from URLs). If alert delivery fails, the matches are retried on the next run.
+7. **Self-check:** if a source returns 0 listings for 3 runs in a row, you get a warning that its URL or `link_pattern` probably needs updating.
+
+It waits 2 s between requests to the same site, follows `robots.txt`, and retries with backoff.
+
+> **The source URLs and link patterns were not tested against the live sites**, because the build environment could not reach them. Test them on your first run (`--dry-run -v`, below). If a source shows `0 listings`, open the page in a browser, copy the URL of one job, and change that source's `link_pattern` to match it (e.g. `r"/listings/[\w-]+"`). JavaScript-only sites (such as Fuzu) return no links to a plain HTTP scraper, so they are not included.
+
+## Quick start (locally)
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env        # then fill in Discord and/or Telegram
+python job_monitor.py --test-alert   # checks the alert channel
+python job_monitor.py --dry-run -v   # shows what it would send
+python job_monitor.py                # real run
+```
+
+**Discord webhook:** Server Settings → Integrations → Webhooks → New Webhook → Copy URL.
+**Telegram bot:** message `@BotFather`, send `/newbot` and copy the token. Then send your bot a message, open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`.
+
+## Hosting on PythonAnywhere (daily schedule)
+
+### ⚠️ Read this first: free-tier limits
+- **Outbound allowlist.** Free accounts can only reach sites on PythonAnywhere's allowlist. Discord and Telegram's APIs are commonly used there, but **Kenyan job portals are probably not on it**. A blocked site shows up in the log as `ProxyError ... Tunnel connection failed: 403 Forbidden`. You can ask for a site to be added through their *Requesting Allowlist additions* page, but they mainly add sites with public APIs, so expect refusals for job boards. A paid account has no allowlist.
+- **Scheduled tasks on new free accounts.** PythonAnywhere's help pages say the *one daily scheduled task* on the free plan applies to accounts created **before 15 Jan 2026**. Check your account's **Tasks** tab. If it has no free task, use a paid plan or the GitHub Actions option below.
+- **Keep it active.** Free scheduled tasks stop if you don't log in. PythonAnywhere emails you about every 4 weeks; click the link or log in to keep the task running.
+
+### Steps
+1. Sign up at pythonanywhere.com and open a **Bash console** (Consoles → Bash).
+2. Get the code:
+   ```bash
+   git clone https://github.com/<you>/<repo>.git
+   ```
+   ```bash
+   cd ~/<repo>/kenya-job-monitor
+   ```
+   (Or upload the files in the **Files** tab to `/home/<username>/kenya-job-monitor/`.)
+3. Install the dependencies for your user (most are already installed on PythonAnywhere):
+   ```bash
+   python3.12 -m pip install --user -r requirements.txt
+   ```
+4. Add your secrets:
+   ```bash
+   cp .env.example .env && nano .env
+   ```
+   ```bash
+   chmod 600 .env
+   ```
+   Scheduled tasks don't load your `.bashrc`, which is why the script reads `.env` from its own folder.
+5. Test it in the console:
+   ```bash
+   python3.12 job_monitor.py --test-alert
+   ```
+   ```bash
+   python3.12 job_monitor.py --dry-run -v
+   ```
+   If every source shows `403 Forbidden`, you have hit the allowlist limit described above.
+6. **Tasks** tab → *Create a daily task*:
+   - **Time (UTC):** e.g. `04:15` (07:15 Nairobi time; EAT is UTC+3)
+   - **Command:**
+     ```bash
+     cd /home/<username>/kenya-job-monitor && python3.12 job_monitor.py
+     ```
+7. Check that it works: the task's **log** link shows each run's output. The script also writes `job_monitor.log` (rotated, max ~1.5 MB) next to itself. It exits with code 2 if no source could be fetched.
+
+## Free alternative: GitHub Actions
+
+GitHub-hosted runners have no site allowlist, and a once-a-day run fits easily within the free minutes.
+
+1. Copy `deploy/github-actions-job-monitor.yml` to `.github/workflows/job-monitor.yml`.
+2. Add the repository secrets `DISCORD_WEBHOOK_URL` and/or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+3. Use **Actions → Kenya job monitor → Run workflow** to test it. `seen_jobs.json` is kept between runs in the Actions cache.
+
+Notes: GitHub can delay scheduled runs at busy times. In a public repo, scheduled workflows are paused after 60 days with no repository activity; re-enable them in the Actions tab.
+
+## Adding company career pages
+
+Add an entry to `SOURCES`:
+
+```python
+{
+    "name": "Some Manufacturer – Careers",
+    "type": "html",
+    "url": "https://www.example.co.ke/careers",
+    "link_pattern": r"/careers/[\w-]+",   # matches each vacancy's URL
+    "title_is_role": True,                # every link is a vacancy; skip the title check
+},
+```
+
+If the company's site is WordPress, try `https://site/feed/` as `"type": "rss"` first.
