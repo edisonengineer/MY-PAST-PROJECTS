@@ -70,7 +70,7 @@ const fmtDate = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { 
 // Blocks injected scripts (no inline <script> or onclick="" allowed: see js/boot.js). Add a site here
 // before using it in a page, or the browser will refuse it. Hand-written pages (index.html, cv/, ...) carry
 // the same line, which this script keeps in step with CSP each time it runs.
-const CSP = "default-src 'self'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://api.web3forms.com https://feeds.behold.so https://*.goatcounter.com https://www.gstatic.com; frame-src https://www.youtube-nocookie.com https://calendar.google.com https://calendly.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+const CSP = "default-src 'self'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://api.web3forms.com https://feeds.behold.so https://*.goatcounter.com https://www.gstatic.com https://www.googleapis.com https://sheets.googleapis.com; frame-src https://www.youtube-nocookie.com https://calendar.google.com https://calendly.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
 const CFG = (() => { const c = { window: {} }; vm.runInNewContext(read('js/config.js'), c); return c.window.SITE_CONFIG; })();
 
 function newsletter() {
@@ -392,6 +392,7 @@ function footer(extraScripts = '') {
                 <a href="../blog/index.html">CAD Tips</a>
                 <a href="../training/index.html">CAD training</a>
                 <a href="../calculators/index.html">Free tools</a>
+                <a href="../gallery/">Photo galleries</a>
                 <a href="../quote/index.html">Sheet-metal quote tool</a>
                 <a href="../steel/index.html">Gate &amp; grill estimator</a>
                 <a href="../exams/index.html">SolidWorks exam practice</a>
