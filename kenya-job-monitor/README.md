@@ -19,6 +19,10 @@ A daily scraper for Kenyan job portals and career pages. It finds mechanical eng
 | Careerjet Kenya (aggregator) | Keyword searches |
 | Career Point Kenya, JobWeb Kenya, Corporate Staffing, Opportunities for Young Kenyans, Jobs in Kenya | RSS feed + WordPress keyword-search feeds |
 | ReliefWeb (NGO/UN jobs in Kenya) | RSS feed |
+| **KenGen** | Careers portal, MyJobMag company page, and a "KenGen" search on every job blog |
+| **Bamburi Cement** | Careers page, MyJobMag company page, and a "Bamburi" search on every job blog |
+
+Search terms (`SEARCH_TERMS`) and the role and skill lists come from the CV and portfolio in this repo: CAD tools (SolidWorks, AutoCAD, Inventor, Fusion 360, Revit), design and drafting, 3D modelling, FEA/CFD simulation, prototyping, sheet-metal fabrication, machining, laser cutting, manufacturing, maintenance, graduate-engineer roles and CAD training. Graphic-design jobs are supported but off by default (`INCLUDE_GRAPHIC_DESIGN`). Employers to follow are in `WATCH_COMPANIES`: a post naming one of them (e.g. "13 Vacancies Open At KenGen") is opened and sent if it has a matching role or skill.
 
 Search terms are in `SEARCH_TERMS`; the WordPress blogs are in `WORDPRESS_JOB_SITES` (add any other WordPress job blog by its homepage URL). Not included: LinkedIn, Indeed and Glassdoor (they block scrapers and forbid it in their terms; use their own saved-search alerts) and Fuzu (pages are built with JavaScript).
 

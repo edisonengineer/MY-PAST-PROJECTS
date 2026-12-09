@@ -63,8 +63,38 @@ ENV_FILE = BASE_DIR / ".env"
 # Portals change their HTML from time to time. If a source starts returning
 # 0 links, open the page in a browser, look at the URL of one job, and update
 # its link_pattern. The monitor warns you when a source goes quiet.
-# Keywords used for site searches (BrighterMonday, MyJobMag, Careerjet, WordPress blogs)
-SEARCH_TERMS = ["solidworks", "autocad", "mechanical engineer", "cad", "manufacturing", "production engineer"]
+# -----------------------------------------------------------------------------
+# Search terms — built from Edison's CV and portfolio (content/cv.js, projects/,
+# blog/): mechanical design, CAD/3D modelling, simulation, prototyping,
+# sheet-metal fabrication & machining, manufacturing, BIM, CAD training.
+# Every term is searched on BrighterMonday, MyJobMag, Careerjet and each
+# WordPress job blog (≈8 requests per term), so keep the list focused.
+# -----------------------------------------------------------------------------
+SEARCH_TERMS = [
+    # CAD / 3D modelling tools
+    "solidworks", "autocad", "inventor", "fusion 360", "revit", "cad",
+    # Design & drafting roles
+    "mechanical engineer", "design engineer", "mechanical design", "product design",
+    "draughtsman", "technical drawing", "3d modelling",
+    # Simulation
+    "simulation engineer", "fea",
+    # Prototyping, fabrication & manufacturing
+    "prototyping", "fabrication", "sheet metal", "cnc", "manufacturing",
+    "production engineer", "process engineer", "maintenance engineer",
+    # Entry-level & related
+    "graduate engineer", "mechanical technician", "cad trainer", "hvac",
+]
+# Terms that are too short for WordPress search ("cad" also matches "academic",
+# "fea" matches "feature"): used on the job boards only.
+BOARD_ONLY_TERMS = {"cad", "fea"}
+
+# Employers to follow. Their adverts are often reposted on job blogs under titles
+# like "13 Vacancies Open At KenGen", so a post naming one of these companies is
+# opened and checked for a matching role or skill even if the title is generic.
+WATCH_COMPANIES = {
+    "KenGen": r"\bkengen\b|kenya electricity generating",
+    "Bamburi": r"\bbamburi\b",
+}
 
 # WordPress job blogs: we read the front-page feed AND a keyword-search feed per term,
 # because a front-page feed only holds the latest ~10 posts.
@@ -81,6 +111,37 @@ def _q(term: str) -> str:
     return term.replace(" ", "+")
 
 
+def _search_sources() -> list[dict]:
+    """Keyword searches, ordered term by term so consecutive requests hit
+    different sites (the per-site politeness delay then overlaps)."""
+    out = []
+    wp_terms = SEARCH_TERMS + list(WATCH_COMPANIES)       # also search blogs for "kengen", "bamburi"
+    for t in dict.fromkeys(SEARCH_TERMS + wp_terms):
+        q = _q(t.lower())
+        if t in SEARCH_TERMS:
+            out += [
+                {"name": f"BrighterMonday search: {t}", "type": "html",
+                 "url": f"https://www.brightermonday.co.ke/jobs?q={q}",
+                 "link_pattern": r"/listings/[\w-]+", "may_be_empty": True},
+                {"name": f"MyJobMag search: {t}", "type": "html",
+                 "url": f"https://www.myjobmag.co.ke/search/jobs?q={q}",
+                 "link_pattern": r"/job/[\w-]+", "may_be_empty": True},
+                {"name": f"Careerjet Kenya search: {t}", "type": "html",
+                 "url": f"https://www.careerjet.co.ke/search/jobs?s={q}&l=Kenya",
+                 "link_pattern": r"/jobad/\w+", "may_be_empty": True},
+            ]
+        if t not in BOARD_ONLY_TERMS:
+            out += [
+                {"name": f"{name} search: {t}", "type": "rss",
+                 "url": f"{base}/?s={q}&feed=rss2", "may_be_empty": True}
+                for name, base in WORDPRESS_JOB_SITES.items()
+            ]
+    return out
+
+
+# Where to look (see the comment above SEARCH_TERMS for keyword searches).
+# "may_be_empty": an empty result is normal, so only a failed download counts
+# towards the "source is broken" warning.
 SOURCES: list[dict] = [
     # ---- Job boards: category pages -----------------------------------------
     {
@@ -101,54 +162,10 @@ SOURCES: list[dict] = [
         "url": "https://www.kenyajob.com/job-vacancies-kenya",
         "link_pattern": r"/job-vacancies-kenya/[\w-]+-\d+",
     },
-    # ---- Job boards: keyword searches ---------------------------------------
-    # "may_be_empty": a search with no results today is normal, so only a failed
-    # download (not an empty result) counts towards the "source is broken" warning.
-    *[
-        {
-            "name": f"BrighterMonday search: {t}",
-            "type": "html",
-            "url": f"https://www.brightermonday.co.ke/jobs?q={_q(t)}",
-            "link_pattern": r"/listings/[\w-]+",
-            "may_be_empty": True,
-        }
-        for t in SEARCH_TERMS
-    ],
-    *[
-        {
-            "name": f"MyJobMag search: {t}",
-            "type": "html",
-            "url": f"https://www.myjobmag.co.ke/search/jobs?q={_q(t)}",
-            "link_pattern": r"/job/[\w-]+",
-            "may_be_empty": True,
-        }
-        for t in SEARCH_TERMS
-    ],
-    # Careerjet: aggregator that also picks up jobs from smaller Kenyan sites
-    *[
-        {
-            "name": f"Careerjet Kenya search: {t}",
-            "type": "html",
-            "url": f"https://www.careerjet.co.ke/search/jobs?s={_q(t)}&l=Kenya",
-            "link_pattern": r"/jobad/\w+",
-            "may_be_empty": True,
-        }
-        for t in SEARCH_TERMS
-    ],
-    # ---- WordPress job blogs (RSS) ------------------------------------------
+    # ---- WordPress job blogs: front-page feeds ------------------------------
     *[
         {"name": name, "type": "rss", "url": f"{base}/feed/"}
         for name, base in WORDPRESS_JOB_SITES.items()
-    ],
-    *[
-        {
-            "name": f"{name} search: {t}",
-            "type": "rss",
-            "url": f"{base}/?s={_q(t)}&feed=rss2",
-            "may_be_empty": True,
-        }
-        for name, base in WORDPRESS_JOB_SITES.items()
-        for t in SEARCH_TERMS
     ],
     # ---- NGO / UN jobs in Kenya (ReliefWeb, country code C131 = Kenya) ------
     {
@@ -156,9 +173,39 @@ SOURCES: list[dict] = [
         "type": "rss",
         "url": "https://reliefweb.int/jobs/rss.xml?advanced-search=%28C131%29",
     },
-    # ---- Company career pages (template) ------------------------------------
-    # Add employers you care about. Find the careers page, then a regex that
-    # matches the URL of an individual vacancy on it, e.g.:
+    # ---- Companies: KenGen ---------------------------------------------------
+    {
+        "name": "KenGen – careers portal",
+        "type": "html",
+        "url": "https://careers.kengen.co.ke/",
+        "link_pattern": r"(?i)job|vacanc|position|requisition|advert",
+        "may_be_empty": True,
+    },
+    {
+        "name": "KenGen – MyJobMag company page",
+        "type": "html",
+        "url": "https://www.myjobmag.co.ke/jobs-at/kenya-electricity-generating-company-plc-kengen",
+        "link_pattern": r"/job/[\w-]+",
+        "may_be_empty": True,
+    },
+    # ---- Companies: Bamburi Cement ------------------------------------------
+    {
+        "name": "Bamburi – careers page",
+        "type": "html",
+        "url": "https://www.bamburigroup.com/careers",
+        "link_pattern": r"(?i)career|job|vacanc|position",
+        "may_be_empty": True,
+    },
+    {
+        "name": "Bamburi – MyJobMag company page",
+        "type": "html",
+        "url": "https://www.myjobmag.co.ke/jobs-at/bamburi-cement-ltd",
+        "link_pattern": r"/job/[\w-]+",
+        "may_be_empty": True,
+    },
+    # ---- Keyword searches (generated from SEARCH_TERMS) ----------------------
+    *_search_sources(),
+    # ---- More company career pages (template) -------------------------------
     # {
     #     "name": "Example Manufacturer – Careers",
     #     "type": "html",
@@ -169,33 +216,89 @@ SOURCES: list[dict] = [
     # },
 ]
 
-# A listing is a *candidate* if its title matches any ROLE keyword or any SKILL keyword.
+# A listing is a *candidate* if its title matches a ROLE keyword or a SKILL keyword
+# (or names a WATCH_COMPANIES employer).
 ROLE_KEYWORDS = [
-    r"mechanical", r"mechatronic", r"\bcad\b", r"draughts?(man|person|woman)",
-    r"drafts?(man|person|woman)", r"design engineer", r"product design",
-    r"manufactur", r"production engineer", r"production (supervisor|manager)",
-    r"process engineer", r"industrial engineer", r"maintenance engineer",
-    r"plant engineer", r"tooling", r"fabricat", r"\bcnc\b", r"machinist",
-    r"prototyp", r"r&d engineer", r"hvac", r"automotive engineer",
+    # Mechanical & design engineering
+    r"mechanical", r"mechatronic", r"design engineer", r"product (design|develop)",
+    r"industrial design", r"r\s?&\s?d\b", r"research (engineer|technologist|scientist)",
+    r"engineering (graduate|trainee|intern|assistant|technologist|officer)",
+    r"graduate (engineer|trainee|mechanical)", r"technologist",
+    # CAD, drafting & 3D modelling
+    r"\bcad\b", r"draughts?(man|person|woman|ing)", r"drafts?(man|person|woman|er|ing)\b",
+    r"\bdrafter\b", r"technical (designer|draw)", r"design technician", r"detailer",
+    r"3d (model+er|model+ing|designer|visuali[sz])", r"\bbim\b", r"revit",
+    r"mep (designer|draughts|engineer)", r"hvac",
+    # Simulation
+    r"simulation", r"\bfea\b", r"\bcfd\b", r"stress engineer", r"thermal engineer",
+    # Prototyping, fabrication & machining
+    r"prototyp", r"fabricat", r"welding", r"sheet\s?metal", r"\bcnc\b", r"machinist",
+    r"workshop (technician|supervisor|manager|engineer)", r"tooling", r"\bjigs?\b",
+    r"laser cutt",
+    # Manufacturing & plant
+    r"manufactur", r"production (engineer|supervisor|manager|technician)",
+    r"process engineer", r"industrial engineer", r"quality engineer",
+    r"maintenance (engineer|technician|planner|inspector)", r"plant engineer",
+    r"reliability engineer", r"project engineer", r"automotive engineer",
+    r"mechanical technician", r"technical support engineer", r"applications? engineer",
+    # CAD training
+    r"cad (trainer|instructor|tutor|lecturer)", r"(engineering|technical) (trainer|instructor)",
+    r"solidworks|autocad|inventor|fusion",
 ]
+
+# Your graphic-design background (Illustrator, Photoshop, InDesign, Premiere Pro).
+# Off by default because design/marketing jobs would flood the mechanical alerts;
+# set True to also be alerted for them.
+INCLUDE_GRAPHIC_DESIGN = False
+GRAPHIC_DESIGN_ROLES = [r"graphic design", r"visuali[sz]er", r"\bdtp\b", r"multimedia design"]
+if INCLUDE_GRAPHIC_DESIGN:
+    ROLE_KEYWORDS += GRAPHIC_DESIGN_ROLES
+    SEARCH_TERMS += ["graphic designer"]
 
 # A candidate becomes a *match* if its title or full description mentions a SKILL.
 SKILL_KEYWORDS = {
+    # CAD / 3D modelling
     "SolidWorks": r"solid\s?works",
     "AutoCAD": r"auto\s?cad",
-    "Prototyping": r"prototyp",
     "Inventor": r"autodesk inventor|\binventor\b",
     "Fusion 360": r"fusion\s?360",
+    "Revit/BIM": r"\brevit\b|\bbim\b|building information model",
     "CATIA": r"\bcatia\b",
     "Creo/ProE": r"\bcreo\b|pro/?engineer",
     "Siemens NX": r"siemens nx|\bnx cad\b",
-    "ANSYS/FEA": r"\bansys\b|\bfea\b|finite element",
-    "GD&T": r"gd\s?&\s?t|geometric dimensioning",
-    "CNC/CAM": r"\bcnc\b|\bcam\b software|mastercam",
-    "3D printing": r"3d print|additive manufactur",
+    "3D modelling": r"3d model+ing|3d model|3d cad|solid model+ing",
+    "Technical drawing": r"technical drawings?|engineering drawings?|shop drawings?|drafting|draughting|2d drawings?",
+    "Rendering": r"\bkeyshot\b|photo-?realistic|3d render|solidworks visuali[sz]e|product render",
+    # Simulation & analysis
+    "FEA": r"\bfea\b|finite element|\bansys\b|\babaqus\b|solidworks simulation|stress analysis",
+    "CFD/thermal": r"\bcfd\b|computational fluid|thermal analysis|thermal simulation|heat transfer",
+    # Design for manufacture
+    "DFM": r"\bdfm\b|design for manufactur|manufacturability",
+    "GD&T/tolerancing": r"gd\s?&\s?t|geometric dimensioning|tolerancing|(dimensional|manufacturing|machining) tolerances?|tolerance analysis",
+    "Product development": r"product development|new product introduction|\bnpi\b|product design",
+    "Prototyping": r"prototyp",
+    # Fabrication & machining
     "Sheet metal": r"sheet\s?metal",
+    "Fabrication/welding": r"fabricat|welding|\bmig\b|\btig\b|steel structures?",
+    "Laser cutting": r"laser cut",
+    "Machining": r"\blathe\b|milling|machining|turning operations?|machine shop",
+    "CNC/CAM": r"\bcnc\b|\bcam\b|mastercam",
+    "3D printing": r"3d print|additive manufactur",
+    "Jigs & fixtures": r"\bjigs?\b|fixtures? design|tooling design",
+    "Reverse engineering": r"reverse engineer",
+    "Injection moulding": r"injection mou?ld|mou?ld design",
+    # Manufacturing & plant
+    "Manufacturing processes": r"manufacturing process|production line|lean manufactur|\b5s\b|kaizen",
+    "Maintenance": r"preventive maintenance|predictive maintenance|\bcmms\b|planned maintenance",
+    "HVAC": r"\bhvac\b|air conditioning|ventilation",
+    "Materials": r"materials? (science|selection|testing)|strength of materials",
+    # Training
+    "CAD training": r"cad (training|trainer|instructor)|train(ing)? (users|staff|students) (on|in) (cad|solidworks|autocad)",
     "CAD (general)": r"\bcad\b",
 }
+GRAPHIC_DESIGN_SKILLS = {"Graphic design (Adobe)": r"illustrator|photoshop|indesign|premiere pro|adobe creative"}
+if INCLUDE_GRAPHIC_DESIGN:
+    SKILL_KEYWORDS.update(GRAPHIC_DESIGN_SKILLS)
 
 # If False, a role-title match alone is enough (no skill keyword needed).
 REQUIRE_SKILL_MATCH = True
@@ -225,7 +328,7 @@ EXCLUDE_TITLE_PATTERNS: list[str] = [
 # Politeness and limits
 REQUEST_TIMEOUT = 25           # seconds
 DELAY_BETWEEN_REQUESTS = 2.0   # seconds between hits to the same site
-MAX_DETAIL_FETCHES = 80        # job pages opened per run (keeps runs short)
+MAX_DETAIL_FETCHES = 150       # job pages opened per run (keeps runs short)
 RESPECT_ROBOTS_TXT = True
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -429,10 +532,20 @@ def extract_main_text(page: str) -> str:
 
 # ---------- Filtering --------------------------------------------------------
 
+def watched_company(text: str) -> str:
+    """Name of the WATCH_COMPANIES employer mentioned in text, or ''."""
+    for name, pat in WATCH_COMPANIES.items():
+        if re.search(pat, text, re.IGNORECASE):
+            return name
+    return ""
+
+
 def is_candidate(job: Job, source: dict) -> bool:
     if any_match(EXCLUDE_TITLE_PATTERNS, job.title):
         return False
     if source.get("title_is_role"):
+        return True
+    if watched_company(job.title):          # e.g. "13 Vacancies Open At KenGen"
         return True
     return any_match(ROLE_KEYWORDS, job.title) or any_match(SKILL_KEYWORDS.values(), job.title)
 
@@ -503,7 +616,8 @@ def send_discord(webhook: str, jobs: list[Job], session: requests.Session, heade
             "embeds": [{
                 "title": j.title[:256],
                 "url": j.url,
-                "description": (f"**Skills:** {', '.join(j.skills)}\n" if j.skills else "")
+                "description": (f"**Employer:** {j.company}\n" if j.company else "")
+                               + (f"**Skills:** {', '.join(j.skills)}\n" if j.skills else "")
                                + f"**Source:** {j.source}",
                 "color": 0x1F8B4C,
             } for j in batch],
@@ -525,6 +639,8 @@ def send_telegram(token: str, chat_id: str, jobs: list[Job], session: requests.S
     lines = [f"<b>{html.escape(header)}</b>"] if header else []
     for j in jobs:
         skills = f"\n   🛠 {html.escape(', '.join(j.skills))}" if j.skills else ""
+        if j.company:
+            skills = f"\n   🏢 {html.escape(j.company)}" + skills
         lines.append(f"• <a href=\"{html.escape(j.url, quote=True)}\">{html.escape(j.title)}</a>"
                      f"{skills}\n   📍 {html.escape(j.source)}")
     # Telegram: 4096 chars per message; split on job boundaries
@@ -646,7 +762,14 @@ def evaluate(jobs: list[Job], fetcher: Fetcher, state: dict, fetch_details: bool
             state["rejected"][job.key] = now
             continue
         job.skills = find_skills(text)
-        if REQUIRE_SKILL_MATCH and not job.skills:
+        job.company = watched_company(f"{job.title} {job.src.get('name', '')}")
+        # Watched employers: a generic "Vacancies at KenGen" post counts if the
+        # full text has a matching role or skill.
+        if job.company and not job.skills and not any_match(ROLE_KEYWORDS, text):
+            log.debug("SKIP (%s post with no matching role): %s", job.company, job.title)
+            state["rejected"][job.key] = now
+            continue
+        if REQUIRE_SKILL_MATCH and not job.skills and not job.company:
             log.debug("SKIP (no skill keyword): %s", job.title)
             state["rejected"][job.key] = now
             continue
