@@ -1061,6 +1061,7 @@ window.I18N_SW_SHEET = {
   "Rods, discs & gas (8%)": "Fimbo, diski na gesi (8%)",
   "Rows, columns and worksheets": "Safu, safu wima na karatasi za kazi",
   "SOLIDWORKS 2024 Essential Training": "Mafunzo Muhimu ya SOLIDWORKS 2024",
+  "SOLIDWORKS Additive Manufacturing Associate": "Mshirika wa Utengenezaji wa Viungo vya SOLIDWORKS",
   "SOLIDWORKS Design Associate (CSWA)": "Mshirika wa Ubunifu wa SOLIDWORKS (CSWA)",
   "STEP / IGES": "HATUA / IGES",
   "STEP or IGES": "HATUA au IGES",
