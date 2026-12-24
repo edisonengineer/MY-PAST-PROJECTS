@@ -1,12 +1,12 @@
 {
-  "id": "december-2026-11-30",
-  "badge": "",
-  "title": "All services",
-  "text": "",
-  "image": "images/campaigns/1R1AUNS6-mx32ret7.jpg",
-  "button": "See Pricing",
-  "link": "https://edisonengineer.github.io/MY-PAST-PROJECTS/index.html#pricing",
-  "start": "2026-11-30",
-  "end": "2026-12-30",
+  "id": "december-holiday-greeting-2026-12-24",
+  "badge": "Season's Greetings",
+  "title": "Merry Christmas & Happy New Year!",
+  "text": "Wishing you precision, innovation, and success in the year ahead. Thank you for trusting Nexus CAD Studio with your design and engineering projects.",
+  "image": "images/campaigns/1xsoDOOc-my1ji8rr.jpg",
+  "button": "Start a Project",
+  "link": "#brief",
+  "start": "2026-12-24",
+  "end": "2027-01-02",
   "source": "Google Sheet (Campaigns tab): edit it there, not here"
 }
