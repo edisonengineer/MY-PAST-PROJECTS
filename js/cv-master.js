@@ -24,7 +24,7 @@ window.CV_MASTER = {
    "role": "Founder",
    "org": "Nexus CAD Studio, Nairobi",
    "dates": "Dec 2024 – Present",
-   "year": 2026,
+   "year": 2027,
    "points": [
     {
      "id": "exp-nexus-cad-studio-founder-7747c1",
